@@ -31,3 +31,6 @@ Client-only NeoForge 1.21.1 mod (mod id `truescale_ships`, package `io.github.bl
 ## Rules
 - Never guess versions, check them (Modrinth API, jar manifests).
 - No model names in commits, PRs or code.
+
+## CurseForge
+- Project ID 1882608 (slug `create-true-scale-ships`), Addons > Create + Map and Information, MIT, comments off. 1.3.0 uploaded as Beta on 2026-12-17 (client, NeoForge, 1.21.1; required: AAL 1537420, JourneyMap 32274, Sable 1312371). Description/logo/screenshots in `curseforge/`.

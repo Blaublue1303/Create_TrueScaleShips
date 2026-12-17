@@ -388,10 +388,11 @@ public final class SelfTest {
     private static void checkPixels(Minecraft mc, IFullscreen fullscreen) {
         double k = TrueScaleConfig.get(TrueScaleConfig.SIZE_SCALE);
         TrackedShip.View drawn = ship().view(true).enlarged(k);
-        double[] box = Geo.bounds(drawn.parts().get(0).world(), drawn.parts().get(0).shape().width, drawn.parts().get(0).shape().height, null);
-        double[] real = ship().snapshot().bounds();
-        check(Math.abs(Math.hypot(box[2] - box[0], box[3] - box[1]) / Math.hypot(real[2] - real[0], real[3] - real[1]) - k) < 0.01,
-                "ship drawn " + fmt(k) + " times its real size (sizeScale)");
+        double[] real = ship().view(true).parts().get(0).world(), big = drawn.parts().get(0).world();
+        // length of one pixel step along the ship's own axes, drawn vs real
+        double ratio = Math.hypot(big[2], big[3]) / Math.hypot(real[2], real[3]);
+        check(Math.abs(ratio - k) < 0.01,
+                "ship drawn " + fmt(k) + " times its real size (sizeScale, got " + fmt(ratio) + ")");
         TrackedShip.DrawPart part = drawn.parts().get(0);
         ShipShape shape = part.shape();
         double guiScale = (double) mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth();

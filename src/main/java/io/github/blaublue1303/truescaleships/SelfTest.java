@@ -73,6 +73,7 @@ public final class SelfTest {
     private static volatile double serverYaw = Double.NaN;
     private static volatile String serverError;
     private static String lastScreen = "";
+    private static int fullscreenTicks;
 
     private SelfTest() {}
 
@@ -163,7 +164,16 @@ public final class SelfTest {
                 next(Phase.FULLSCREEN);
             }
             case FULLSCREEN -> {
-                if (ticks < 60) return;
+                // the first time, JourneyMap shows its "about / what's new" screen instead of the map
+                if (!(mc.screen instanceof IFullscreen)) {
+                    if (ticks % 40 == 20) {
+                        TrueScaleShips.LOGGER.info("[selftest] closing {} and opening the map again", mc.screen == null ? "none" : mc.screen.getClass().getName());
+                        mc.setScreen(null);
+                        openFullscreen();
+                    }
+                    if (ticks < 400) return;
+                }
+                if (fullscreenTicks++ < 60) return;
                 check(mc.screen instanceof IFullscreen, "JourneyMap fullscreen map open (" + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()) + ")");
                 check(FullscreenRenderer.lastDrawnParts >= 1, "ship drawn on the fullscreen map (" + FullscreenRenderer.lastDrawnParts + " parts)");
                 check(TrueScaleShips.hiddenFullscreenFrames > 0, "fullscreen icons of Automated Logistics hidden (" + TrueScaleShips.hiddenFullscreenFrames + " frames)");

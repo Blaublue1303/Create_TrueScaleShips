@@ -18,6 +18,9 @@ jobs:
         with:
           name: truescale_ships-jar
           path: build/libs/*.jar
+      # Some tools can read job logs but not artifacts; the jar is small enough to print.
+      - name: Jar as base64
+        run: for f in build/libs/*.jar; do echo "BEGIN-FILE $(basename $f)"; base64 -w 0 "$f"; echo; echo "END-FILE"; done
 
   # The same jar must work with the oldest and newest supported versions. Modrinth version ids:
   # Automated Logistics b9UZAqAR = 0.6.0, ESwTkggq = 0.7.0; JourneyMap edtgHsxe = 6.0.0, qolm27Hq = 6.0.11.
@@ -73,6 +76,9 @@ jobs:
         run: |
           cat run-clienttest/truescale-selftest.txt || (grep -E "ERROR|Exception|selftest|truescale" run-clienttest/logs/latest.log | tail -80; false)
           grep -q "RESULT PASS" run-clienttest/truescale-selftest.txt
+      - name: Screenshots as base64
+        if: always()
+        run: for f in run-clienttest/screenshots/*.png; do echo "BEGIN-FILE $(basename $f)"; base64 -w 0 "$f"; echo; echo "END-FILE"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -81,3 +87,27 @@ jobs:
             run-clienttest/truescale-selftest.txt
             run-clienttest/screenshots/*.png
             run-clienttest/logs/latest.log
+
+  # The mod is client only. A server with the jar in its mods folder must still start normally.
+  dedicated-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Start a server with all mods until it is ready
+        timeout-minutes: 20
+        run: |
+          mkdir -p run
+          echo "eula=true" > run/eula.txt
+          printf 'online-mode=false\nlevel-type=minecraft\\:flat\n' > run/server.properties
+          timeout 900 ./gradlew runServer -Pingame > server.out 2>&1 &
+          for i in $(seq 1 150); do grep -q 'Done (' run/logs/latest.log 2>/dev/null && break; sleep 5; done
+          sleep 20
+          pkill -f 'net.neoforged' || true
+          grep -E 'Done \(|truescale|ERROR' run/logs/latest.log | head -40
+          grep -q 'Done (' run/logs/latest.log
+          ! ls run/crash-reports/*.txt 2>/dev/null

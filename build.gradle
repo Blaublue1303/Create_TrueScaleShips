@@ -62,6 +62,10 @@ neoForge {
         client {
             client()
         }
+        server {
+            server()
+            programArgument '--nogui'
+        }
         // Starts a real client, builds a ship and checks the map. Needs -Pingame. See SelfTest.
         clientTest {
             client()
@@ -79,7 +83,10 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+
 }
+// Minecraft classes on the unit test classpath; the tests are plain JUnit, without starting the game.
+neoForge.addModdingDependenciesTo(sourceSets.test)
 
 dependencies {
     compileOnly("maven.modrinth:create-aeronautics-automated-logistics:${aal_version}") { transitive = false }

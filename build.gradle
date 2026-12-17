@@ -1,0 +1,172 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+    id 'me.modmuss50.mod-publish-plugin' version '0.8.4'
+}
+
+version = mod_version
+group = mod_group_id
+
+repositories {
+    maven {
+        name = 'Create / Ponder / Flywheel'
+        url = 'https://maven.createmod.net'
+        content { includeGroup 'com.simibubi.create'; includeGroup 'net.createmod.ponder'; includeGroup 'dev.engine-room.flywheel' }
+    }
+    maven {
+        name = 'Registrate'
+        url = 'https://mvn.devos.one/snapshots'
+        content { includeGroup 'com.tterrag.registrate' }
+    }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        name = 'Sable'
+        url = 'https://maven.ryanhcode.dev/releases'
+        content { includeGroupByRegex 'dev\\.ryanhcode(\\..*)?' }
+    }
+}
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// JourneyMap publishes its API only as a jar nested in the mod jar; take it from there.
+configurations {
+    journeyMapMod { transitive = false }
+}
+def extractJourneyMapApi = tasks.register('extractJourneyMapApi', Copy) {
+    from({ configurations.journeyMapMod.collect { zipTree(it) } }) {
+        include 'META-INF/jarjar/journeymap-api-*.jar'
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into layout.buildDirectory.dir('journeymap-api')
+}
+def journeyMapApi = files({ fileTree(layout.buildDirectory.dir('journeymap-api')).files }).builtBy(extractJourneyMapApi)
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    runs {
+        client {
+            client()
+        }
+        // Starts a real client, builds a ship and checks the map. Needs -Pingame. See SelfTest.
+        clientTest {
+            client()
+            gameDirectory = project.file('run-clienttest')
+            systemProperty 'truescale_ships.selftest', 'true'
+            programArguments.addAll '--width', '1280', '--height', '720'
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+dependencies {
+    compileOnly("maven.modrinth:create-aeronautics-automated-logistics:${aal_version}") { transitive = false }
+    compileOnly("dev.ryanhcode.sable:sable-common-${minecraft_version}:${sable_version}") { transitive = false }
+    compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}") { transitive = false }
+    journeyMapMod("maven.modrinth:journeymap:${journeymap_version}")
+    compileOnly(journeyMapApi)
+
+    if (project.hasProperty('ingame')) {
+        // Everything the in-game test needs, as in the Create Exta+ pack.
+        runtimeOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+        runtimeOnly("net.createmod.ponder:ponder-neoforge:${ponder_version}") { transitive = false }
+        runtimeOnly("com.tterrag.registrate:Registrate:${registrate_version}")
+        runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
+        runtimeOnly("maven.modrinth:create-aeronautics-automated-logistics:${aal_version}") { transitive = false }
+        runtimeOnly("maven.modrinth:create-aeronautics:${test_aeronautics_version}") { transitive = false }
+        runtimeOnly("maven.modrinth:sable:${test_sable_version}") { transitive = false }
+        runtimeOnly("maven.modrinth:journeymap:${journeymap_version}") { transitive = false }
+    }
+
+    testImplementation(platform('org.junit:junit-bom:5.11.3'))
+    testImplementation('org.junit.jupiter:junit-jupiter')
+    testRuntimeOnly('org.junit.platform:junit-platform-launcher')
+    testImplementation(journeyMapApi)
+    testImplementation("dev.ryanhcode.sable:sable-common-${minecraft_version}:${sable_version}") { transitive = false }
+    testImplementation("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}") { transitive = false }
+    testImplementation("maven.modrinth:create-aeronautics-automated-logistics:${aal_version}") { transitive = false }
+}
+
+test {
+    useJUnitPlatform()
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version_range : minecraft_version_range,
+            neo_version_range       : neo_version_range,
+            loader_version_range    : loader_version_range,
+            mod_id                  : mod_id,
+            mod_name                : mod_name,
+            mod_license             : mod_license,
+            mod_version             : mod_version,
+            aal_version_range       : aal_version_range,
+            sable_version_range     : sable_version_range,
+            journeymap_version_range: journeymap_version_range,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.named('jar', Jar).configure {
+    def licenseName = "LICENSE_${mod_id}"
+    from('LICENSE') {
+        rename { licenseName }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:deprecation'
+}
+
+publishMods {
+    file = jar.archiveFile
+    displayName = "${mod_name} ${project.version}"
+    version = project.version.toString()
+    changelog = providers.provider {
+        def text = file('CHANGELOG.md').text
+        def m = text =~ /(?s)## \[?${java.util.regex.Pattern.quote(project.version.toString())}\]?[^\n]*\n(.*?)(?=\n## |\z)/
+        m.find() ? m.group(1).trim() : "See CHANGELOG.md"
+    }
+    type = BETA
+    modLoaders.add('neoforge')
+    dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrNull() == null ||
+            (providers.gradleProperty('curseforge_project_id').getOrElse('0') in ['', '0'])
+
+    curseforge {
+        projectId = providers.gradleProperty('curseforge_project_id')
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        minecraftVersions.add(minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_21)
+        clientRequired = true
+        serverRequired = false
+        requires('create-aeronautics-automated-logistics', 'journeymap')
+    }
+}

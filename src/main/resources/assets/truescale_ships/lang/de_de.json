@@ -1,0 +1,8 @@
+{
+  "truescale_ships.size": "%s × %s Blöcke",
+  "truescale_ships.unknown": "Form noch unbekannt – flieg einmal in die Nähe",
+  "truescale_ships.config.showNames": "Namen immer anzeigen",
+  "truescale_ships.config.showOnMinimap": "Auf der Minimap anzeigen",
+  "truescale_ships.config.minPixels": "Mindestgröße in Pixeln",
+  "truescale_ships.config.unknownIconSize": "Icongröße bei unbekannter Form"
+}

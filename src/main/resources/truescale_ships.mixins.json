@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "io.github.blaublue1303.truescaleships.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["FullscreenIconsMixin", "MinimapIconsMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

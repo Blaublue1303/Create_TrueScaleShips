@@ -1,0 +1,56 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+issueTrackerURL="https://github.com/Blaublue1303/Create_TrueScaleShips/issues"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="blaublue1303"
+credits="Made with AI assistance (Claude by Anthropic). Draws the vehicles of Create Aeronautics: Automated Logistics by SprocketGames."
+# Client only: servers do not need it, and a server without it does not matter for joining.
+displayTest="IGNORE_ALL_VERSION"
+description='''
+Shows the vehicles of Create Aeronautics: Automated Logistics on JourneyMap in their real size, shape and rotation, like Create's trains, instead of a fixed-size icon.
+
+Client only. Made with AI assistance.
+'''
+
+[[mixins]]
+config="truescale_ships.mixins.json"
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="${neo_version_range}"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="create_aeronautics_automated_logistics"
+    type="required"
+    versionRange="${aal_version_range}"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="sable"
+    type="required"
+    versionRange="${sable_version_range}"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="journeymap"
+    type="required"
+    versionRange="${journeymap_version_range}"
+    ordering="AFTER"
+    side="CLIENT"

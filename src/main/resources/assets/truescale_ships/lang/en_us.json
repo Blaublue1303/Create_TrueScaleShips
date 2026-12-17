@@ -1,0 +1,8 @@
+{
+  "truescale_ships.size": "%s × %s blocks",
+  "truescale_ships.unknown": "Shape not known yet - get close to it once",
+  "truescale_ships.config.showNames": "Always show names",
+  "truescale_ships.config.showOnMinimap": "Show on minimap",
+  "truescale_ships.config.minPixels": "Minimum size in pixels",
+  "truescale_ships.config.unknownIconSize": "Icon size for unknown shapes"
+}

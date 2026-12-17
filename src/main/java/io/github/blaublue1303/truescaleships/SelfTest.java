@@ -72,6 +72,7 @@ public final class SelfTest {
     private static volatile UUID subLevelId;
     private static volatile double serverYaw = Double.NaN;
     private static volatile String serverError;
+    private static String lastScreen = "";
 
     private SelfTest() {}
 
@@ -80,9 +81,14 @@ public final class SelfTest {
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         ticks++;
+        String screen = mc.screen == null ? "none" : mc.screen.getClass().getName();
+        if (!screen.equals(lastScreen)) {
+            TrueScaleShips.LOGGER.info("[selftest] phase {}: screen {}", phase, screen);
+            lastScreen = screen;
+        }
         try {
             if (serverError != null) throw new IllegalStateException("server side: " + serverError);
-            if (phase != Phase.DONE && phase != Phase.WAIT_TITLE && ticks > PHASE_TIMEOUT) {
+            if (phase != Phase.DONE && ticks > (phase == Phase.WAIT_TITLE ? 3 * PHASE_TIMEOUT : PHASE_TIMEOUT)) {
                 fail("timeout in phase " + phase + " " + state());
                 finish(mc);
                 return;

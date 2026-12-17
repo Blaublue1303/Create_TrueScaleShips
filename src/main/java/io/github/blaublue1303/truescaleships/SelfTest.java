@@ -50,6 +50,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWCursorPosCallback;
+import org.lwjgl.glfw.GLFWKeyCallback;
 import org.lwjgl.glfw.GLFWMouseButtonCallback;
 
 /**
@@ -174,6 +175,8 @@ public final class SelfTest {
                     }
                     if (ticks < 400) return;
                 }
+                // zoom in a few steps (JourneyMap's "=" key), so that the screenshots show the ship clearly
+                if (fullscreenTicks == 20 || fullscreenTicks == 30 || fullscreenTicks == 40) pressKey(mc, GLFW.GLFW_KEY_EQUAL);
                 if (fullscreenTicks++ < 60) return;
                 check(mc.screen instanceof IFullscreen, "JourneyMap fullscreen map open (" + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()) + ")");
                 check(FullscreenRenderer.lastDrawnParts >= 1, "ship drawn on the fullscreen map (" + FullscreenRenderer.lastDrawnParts + " parts)");
@@ -440,6 +443,17 @@ public final class SelfTest {
         GLFWCursorPosCallback callback = GLFW.glfwSetCursorPosCallback(window, null);
         GLFW.glfwSetCursorPosCallback(window, callback);
         if (callback != null) callback.invoke(window, guiX * mc.getWindow().getGuiScale(), guiY * mc.getWindow().getGuiScale());
+    }
+
+    /** Presses and releases a key through Minecraft's own key callback. */
+    private static void pressKey(Minecraft mc, int key) {
+        long window = mc.getWindow().getWindow();
+        GLFWKeyCallback callback = GLFW.glfwSetKeyCallback(window, null);
+        GLFW.glfwSetKeyCallback(window, callback);
+        if (callback == null) return;
+        int scancode = GLFW.glfwGetKeyScancode(key);
+        callback.invoke(window, key, scancode, GLFW.GLFW_PRESS, 0);
+        callback.invoke(window, key, scancode, GLFW.GLFW_RELEASE, 0);
     }
 
     /** Left click at the current mouse position, through Minecraft's own mouse button callback. */

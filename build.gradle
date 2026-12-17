@@ -62,6 +62,10 @@ neoForge {
         client {
             client()
         }
+        server {
+            server()
+            programArgument '--nogui'
+        }
         // Starts a real client, builds a ship and checks the map. Needs -Pingame. See SelfTest.
         clientTest {
             client()

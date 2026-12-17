@@ -80,12 +80,9 @@ neoForge {
         }
     }
 
-    // Puts Minecraft on the unit test classpath
-    unitTest {
-        enable()
-        testedMod = mods."${mod_id}"
-    }
 }
+// Minecraft classes on the unit test classpath; the tests are plain JUnit, without starting the game.
+neoForge.addModdingDependenciesTo(sourceSets.test)
 
 dependencies {
     compileOnly("maven.modrinth:create-aeronautics-automated-logistics:${aal_version}") { transitive = false }

@@ -24,6 +24,7 @@ public final class TrueScaleShips {
         container.registerConfig(ModConfig.Type.CLIENT, TrueScaleConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         NeoForge.EVENT_BUS.addListener(TrueScaleShips::onClientTick);
+        NeoForge.EVENT_BUS.addListener(RouteOverlay::onMouseButton);
         if (SelfTest.enabled()) NeoForge.EVENT_BUS.addListener(SelfTest::onClientTick);
         LOGGER.info("True Scale Ships loaded");
     }

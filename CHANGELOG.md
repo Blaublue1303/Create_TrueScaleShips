@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0] - 2026-12-17
+
+- Ships are drawn a bit bigger than they really are (`sizeScale`, default 1.25), so they are easier to see.
+- Border around every ship (`outlineWidth`, `outlineColor`), on the fullscreen map and the minimap.
+- Ship names: above the ship, inside the ship, or only on hover (`names`), and smaller by default (`nameScale`).
+- Routes: the recorded routes of Automated Logistics on the fullscreen map, with a tooltip (ship, start, destination). A button at the top left of the map switches them on and off, like Create's train map button.
+- All settings can be changed in game: Mods > Create: True Scale Ships > Config.
+
 ## [1.2.0] - 2026-12-17
 
 - First version built with Gradle and tested in the real game (CI starts Minecraft with both Create Exta+ packs, builds a ship and checks the map).

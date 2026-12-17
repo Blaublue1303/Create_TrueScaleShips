@@ -89,4 +89,27 @@ class GeoTest {
         assertEquals(Math.PI - 0.1, Geo.lerpAngle(Math.PI - 0.1, -Math.PI + 0.1, 0) , EPS);
         assertEquals(Math.PI, Math.abs(Geo.lerpAngle(Math.PI - 0.1, -Math.PI + 0.1, 0.5)), EPS);
     }
+
+    @Test
+    void borderLiesOutsideInBothWindingOrders() {
+        double[] square = {0, 0, 10, 0, 10, 10, 0, 10};
+        double[] reversed = {0, 10, 10, 10, 10, 0, 0, 0};
+        double[] ring = Geo.outerRing(square, 2);
+        assertArrayEquals(new double[] {-2, -2, 12, -2, 12, 12, -2, 12}, ring, EPS);
+        assertArrayEquals(new double[] {-2, 12, 12, 12, 12, -2, -2, -2}, Geo.outerRing(reversed, 2), EPS);
+        // a very sharp corner is capped at three widths
+        double[] spike = Geo.outerRing(new double[] {0, 0, 100, 1, 0, 2}, 1);
+        assertTrue(Math.hypot(spike[2] - 100, spike[3] - 1) <= 3 + EPS, "mitre capped");
+    }
+
+    @Test
+    void enlargingKeepsTheCentre() {
+        double[] a = {10, 20, 1, 0, 0, 1};
+        double[] big = Geo.scaleAbout(a, 15, 22.5, 1.5);
+        assertEquals(15, Geo.mapX(big, 5, 2.5), EPS);
+        assertEquals(22.5, Geo.mapZ(big, 5, 2.5), EPS);
+        assertEquals(15, Math.hypot(big[2] * 10, big[3] * 10), EPS);
+        assertEquals(1, Geo.distanceToSegment(5, 1, 0, 0, 10, 0), EPS);
+        assertEquals(5, Geo.distanceToSegment(13, 4, 0, 0, 10, 0), EPS);
+    }
 }

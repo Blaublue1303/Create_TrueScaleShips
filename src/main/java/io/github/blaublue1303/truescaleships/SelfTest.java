@@ -50,6 +50,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWCursorPosCallback;
+import org.lwjgl.glfw.GLFWMouseButtonCallback;
 
 /**
  * In-game self test, only with -Dtruescale_ships.selftest=true (CI job "in-game test"). Creates a flat world, builds an
@@ -63,7 +64,7 @@ public final class SelfTest {
     private static final String SHIP_NAME = "Selftest Airship";
     private static final int PHASE_TIMEOUT = 20 * 90;
 
-    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, FAR_AWAY, DONE }
+    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, ROUTE_OFF, ROUTE_ON, FAR_AWAY, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -188,7 +189,44 @@ public final class SelfTest {
                 if (ticks < 20) return;
                 check(transponderId.equals(FullscreenRenderer.lastTooltipShip), "tooltip when hovering the ship");
                 screenshot(mc, "truescale-fullscreen-tooltip.png");
+                check(mc.screen instanceof IFullscreen, "map still open");
+                IFullscreen fullscreen = (IFullscreen) mc.screen;
+                TrackedShip.View view = ship().view(true);
+                // a test route from the ship 40 blocks east and 25 south, with a bend
+                double sx = view.x(), sz = view.z();
+                RouteOverlay.testRoutes = List.of(new RouteOverlay.Route(SHIP_NAME, "Selftest Dock", "Selftest Harbour",
+                        mc.level.dimension(), new double[] {sx + 8, sz, sx + 30, sz, sx + 40, sz + 25}));
+                double[] bend = toScreen(mc, fullscreen, sx + 35, sz + 12.5);
+                moveMouse(mc, bend[0], bend[1]);
+                next(Phase.ROUTE_HOVER);
+            }
+            case ROUTE_HOVER -> {
+                if (ticks < 20) return;
+                check(RouteOverlay.lastDrawnRoutes >= 1, "route drawn on the map (" + RouteOverlay.lastDrawnRoutes + ")");
+                check(FullscreenRenderer.lastRouteTooltip != null, "tooltip when hovering a route");
+                screenshot(mc, "truescale-route.png");
+                // the real routes of Automated Logistics are readable (none recorded in the test world)
+                check(RouteOverlay.logisticsReadable(), "routes of Automated Logistics readable");
+                moveMouse(mc, 3 + 10, 30 + 7);
+                next(Phase.ROUTE_OFF);
+            }
+            case ROUTE_OFF -> {
+                if (ticks == 10) {
+                    check(FullscreenRenderer.lastButtonHovered, "route button found next to the map's top left corner");
+                    click(mc);
+                }
+                if (ticks < 30) return;
+                check(!TrueScaleConfig.SHOW_ROUTES.get() && RouteOverlay.lastDrawnRoutes == 0, "button switches the routes off");
+                check(mc.screen instanceof IFullscreen, "map stays open after the click");
+                screenshot(mc, "truescale-route-off.png");
+                click(mc);
+                next(Phase.ROUTE_ON);
+            }
+            case ROUTE_ON -> {
+                if (ticks < 20) return;
+                check(TrueScaleConfig.SHOW_ROUTES.get() && RouteOverlay.lastDrawnRoutes >= 1, "button switches the routes on again");
                 check(TrueScaleShips.active(), "no error switched the mod off");
+                RouteOverlay.testRoutes = List.of();
                 mc.setScreen(null);
                 sendPlayerFarAway(mc.getSingleplayerServer(), mc.player.getUUID());
                 next(Phase.FAR_AWAY);
@@ -348,7 +386,13 @@ public final class SelfTest {
 
     /** The deck must really be on screen: most block centres of the ship show the colour of oak planks. */
     private static void checkPixels(Minecraft mc, IFullscreen fullscreen) {
-        TrackedShip.DrawPart part = ship().view(true).parts().get(0);
+        double k = TrueScaleConfig.get(TrueScaleConfig.SIZE_SCALE);
+        TrackedShip.View drawn = ship().view(true).enlarged(k);
+        double[] box = Geo.bounds(drawn.parts().get(0).world(), drawn.parts().get(0).shape().width, drawn.parts().get(0).shape().height, null);
+        double[] real = ship().snapshot().bounds();
+        check(Math.abs(Math.hypot(box[2] - box[0], box[3] - box[1]) / Math.hypot(real[2] - real[0], real[3] - real[1]) - k) < 0.01,
+                "ship drawn " + fmt(k) + " times its real size (sizeScale)");
+        TrackedShip.DrawPart part = drawn.parts().get(0);
         ShipShape shape = part.shape();
         double guiScale = (double) mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth();
         int wood = 0, samples = 0;
@@ -395,6 +439,16 @@ public final class SelfTest {
         GLFWCursorPosCallback callback = GLFW.glfwSetCursorPosCallback(window, null);
         GLFW.glfwSetCursorPosCallback(window, callback);
         if (callback != null) callback.invoke(window, guiX * mc.getWindow().getGuiScale(), guiY * mc.getWindow().getGuiScale());
+    }
+
+    /** Left click at the current mouse position, through Minecraft's own mouse button callback. */
+    private static void click(Minecraft mc) {
+        long window = mc.getWindow().getWindow();
+        GLFWMouseButtonCallback callback = GLFW.glfwSetMouseButtonCallback(window, null);
+        GLFW.glfwSetMouseButtonCallback(window, callback);
+        if (callback == null) throw new IllegalStateException("no mouse button callback");
+        callback.invoke(window, GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_PRESS, 0);
+        callback.invoke(window, GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_RELEASE, 0);
     }
 
     private static void screenshot(Minecraft mc, String name) {

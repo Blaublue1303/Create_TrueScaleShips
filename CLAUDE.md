@@ -9,6 +9,11 @@ Client-only NeoForge 1.21.1 mod (mod id `truescale_ships`, package `io.github.bl
 - Mixins (`require = 0`): `FullscreenIconsMixin` cancels AAL's fullscreen icons, `MinimapIconsMixin` gives AAL's minimap refresh an empty marker list (so AAL removes its own icons). Both only while `TrueScaleShips.active()` / `drawsMinimap()`.
 - Any exception in tick or render calls `TrueScaleShips.disable(...)`: mod off for the session, AAL icons come back. An exception inside JourneyMap's render would close the map.
 
+## Routes (1.3.0)
+- `RouteOverlay` reads `LogisticsTerminalPreviewClientState.routes()` (AAL sends it every 10 ticks to each player for the logistics terminal preview: own/team routes, `RouteSegment.points()` = world positions). Same API in AAL 0.6.0 to 0.7.0.
+- On/off button drawn like Create's train map button (Create's `widgets.png`, panel u219 v4 33x14, switch v19/v27), at (3,30) or right of Create's button when Create shows it; click via `InputEvent.MouseButton.Pre`.
+- Daniel's wishes (17.12.): ships a bit bigger than real (`sizeScale`), border, names above/inside/hover with smaller text, routes button.
+
 ## Versions
 - Compiles against AAL 0.6.2 (Modrinth version id `EgPi4wq9`), Sable 2.0.5 (sable-common from maven.ryanhcode.dev), JourneyMap API 2.0.0 (extracted from the JourneyMap jar, `extractJourneyMapApi`).
 - Supported ranges: AAL `[0.6.0,)`, Sable `[2.0.0,)`, JourneyMap `[1.21.1-6.0.0,)` (JourneyMap versions look like `1.21.1-6.0.9`; `[6.0.0,)` made the game refuse to start).

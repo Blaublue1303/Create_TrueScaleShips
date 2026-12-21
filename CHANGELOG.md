@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.0] - 2026-12-21
+
+- New setting `routeOpacity`: route lines can be see-through.
+- Routes are no longer copied every frame (smoother map with many routes).
+
 ## [1.3.1] - 2026-12-21
 
 - A broken config value can no longer switch the whole mod off (minimum size, unknown icon size, minimap switch).

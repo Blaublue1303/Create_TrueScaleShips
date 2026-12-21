@@ -18,6 +18,7 @@ final class TrueScaleConfig {
     static final ModConfigSpec.DoubleValue ROUTE_WIDTH;
     static final ModConfigSpec.IntValue MIN_PIXELS;
     static final ModConfigSpec.IntValue UNKNOWN_ICON_SIZE;
+    static final ModConfigSpec.DoubleValue ROUTE_OPACITY;
     static final ModConfigSpec SPEC;
 
     static {
@@ -51,6 +52,8 @@ final class TrueScaleConfig {
                 .translation("truescale_ships.config.routeColor").define("routeColor", "#7CC4FF", TrueScaleConfig::isColor);
         ROUTE_WIDTH = builder.comment("Width of the route lines in GUI pixels.")
                 .translation("truescale_ships.config.routeWidth").defineInRange("routeWidth", 2.0, 0.5, 8.0);
+        ROUTE_OPACITY = builder.comment("How opaque the route lines are. 1.0 = solid, lower = see-through.")
+                .translation("truescale_ships.config.routeOpacity").defineInRange("routeOpacity", 1.0, 0.1, 1.0);
         builder.pop();
         SPEC = builder.build();
     }

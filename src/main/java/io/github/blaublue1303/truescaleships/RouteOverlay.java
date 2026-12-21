@@ -41,6 +41,7 @@ final class RouteOverlay {
 
     /** Extra routes, only used by the in-game self test. */
     static volatile List<Route> testRoutes = List.of();
+    private static List<Route> merged = List.of(), mergedBase, mergedTest;
     /** For the self test: routes drawn in the last frame. */
     static int lastDrawnRoutes;
 
@@ -62,9 +63,16 @@ final class RouteOverlay {
     }
 
     static List<Route> routes() {
-        List<Route> result = new ArrayList<>(fromLogistics());
-        result.addAll(testRoutes);
-        return result;
+        List<Route> base = fromLogistics();
+        List<Route> test = testRoutes;
+        if (base != mergedBase || test != mergedTest) {
+            List<Route> result = new ArrayList<>(base);
+            result.addAll(test);
+            merged = result;
+            mergedBase = base;
+            mergedTest = test;
+        }
+        return merged;
     }
 
     /** For the self test: the route list of Automated Logistics can be read. */
@@ -122,6 +130,7 @@ final class RouteOverlay {
         float lineWidth = (float) TrueScaleConfig.get(TrueScaleConfig.ROUTE_WIDTH);
         int color = TrueScaleConfig.rgb(TrueScaleConfig.ROUTE_COLOR, 0x7CC4FF);
 
+        int alpha = Math.round(255 * (float) TrueScaleConfig.get(TrueScaleConfig.ROUTE_OPACITY));
         Route hovered = null;
         double best = lineWidth / 2 + 3;
         List<float[]> lines = new ArrayList<>();
@@ -153,7 +162,7 @@ final class RouteOverlay {
         }
         for (int r = 0; r < lines.size(); r++) {
             boolean hot = drawn.get(r) == hovered;
-            int c = 0xFF000000 | (hot ? brighter(color) : color);
+            int c = (alpha << 24) | (hot ? brighter(color) : color);
             polyline(buffer, matrix, lines.get(r), hot ? lineWidth + 1.5f : lineWidth, c);
             float[] s = lines.get(r);
             square(buffer, matrix, s[0], s[1], lineWidth + 3, 0xFF202020);

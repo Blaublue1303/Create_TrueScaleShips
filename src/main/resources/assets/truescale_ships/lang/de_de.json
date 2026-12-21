@@ -27,6 +27,8 @@
   "truescale_ships.config.showRoutes.tooltip": "Aufgezeichnete Strecken von Automated Logistics auf der großen Karte. Auch über den Knopf auf der Karte schaltbar.",
   "truescale_ships.config.routeColor": "Streckenfarbe",
   "truescale_ships.config.routeColor.tooltip": "Als #RRGGBB.",
+  "truescale_ships.config.routeOpacity": "Streckendeckkraft",
+  "truescale_ships.config.routeOpacity.tooltip": "Wie deckend die Streckenlinien sind. 1.0 = voll.",
   "truescale_ships.config.routeWidth": "Streckenbreite",
   "truescale_ships.config.routeWidth.tooltip": "Linienbreite der Strecken in Pixeln."
 }

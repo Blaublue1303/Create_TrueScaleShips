@@ -27,6 +27,8 @@
   "truescale_ships.config.showRoutes.tooltip": "Recorded routes of Automated Logistics on the fullscreen map. Also switched with the button on the map.",
   "truescale_ships.config.routeColor": "Route colour",
   "truescale_ships.config.routeColor.tooltip": "As #RRGGBB.",
+  "truescale_ships.config.routeOpacity": "Route opacity",
+  "truescale_ships.config.routeOpacity.tooltip": "How opaque the route lines are. 1.0 = solid.",
   "truescale_ships.config.routeWidth": "Route width",
   "truescale_ships.config.routeWidth.tooltip": "Line width of routes in pixels."
 }

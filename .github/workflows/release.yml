@@ -1,0 +1,31 @@
+name: Release
+
+# Neue Version: mod_version in gradle.properties und CHANGELOG.md anpassen, Tag "v<Version>" pushen.
+# Der Workflow baut das Jar und haengt es an ein GitHub-Release.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag muss zur mod_version passen
+        run: |
+          version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag passt nicht zu mod_version $version"; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: build/libs/*.jar
+          generate_release_notes: true

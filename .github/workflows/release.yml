@@ -1,11 +1,12 @@
 name: Release
 
-# Neue Version: mod_version in gradle.properties und CHANGELOG.md anpassen, Tag "v<Version>" pushen.
-# Der Workflow baut das Jar und haengt es an ein GitHub-Release.
+# Automatisch: Steht auf main eine mod_version ohne Tag v<Version>, baut dieser Workflow das Jar und legt
+# Tag und GitHub-Release an. Neue Version = mod_version und CHANGELOG.md anpassen und nach main mergen.
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,17 +16,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Tag muss zur mod_version passen
+      - name: Fehlt der Tag?
+        id: ver
         run: |
           version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag passt nicht zu mod_version $version"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v4
+        if: steps.ver.outputs.new == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.ver.outputs.new == 'true'
       - run: ./gradlew build
+        if: steps.ver.outputs.new == 'true'
       - uses: softprops/action-gh-release@v2
+        if: steps.ver.outputs.new == 'true'
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: build/libs/*.jar
           generate_release_notes: true

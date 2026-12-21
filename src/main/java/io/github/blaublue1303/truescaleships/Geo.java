@@ -141,4 +141,53 @@ public final class Geo {
         }
         return out;
     }
+
+    /** The same affine, enlarged by factor k around the world point (cx, cz). */
+    public static double[] scaleAbout(double[] a, double cx, double cz, double k) {
+        return new double[] {cx + (a[0] - cx) * k, cz + (a[1] - cz) * k, a[2] * k, a[3] * k, a[4] * k, a[5] * k};
+    }
+
+    /**
+     * Outer edge of a border of the given width around a convex polygon {x0, y0, x1, y1, ...}: one point per corner,
+     * pushed outwards along the corner's bisector (mitre, at most 3 widths long). Works for both winding orders.
+     */
+    public static double[] outerRing(double[] poly, double width) {
+        int n = poly.length / 2;
+        double[] out = new double[poly.length];
+        double area = 0;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            area += poly[2 * i] * poly[2 * j + 1] - poly[2 * j] * poly[2 * i + 1];
+        }
+        double side = area >= 0 ? 1 : -1;
+        for (int i = 0; i < n; i++) {
+            int prev = (i + n - 1) % n, next = (i + 1) % n;
+            double[] n1 = outward(poly, prev, i, side), n2 = outward(poly, i, next, side);
+            double mx = n1[0] + n2[0], my = n1[1] + n2[1];
+            double dot = 1 + n1[0] * n2[0] + n1[1] * n2[1];
+            double f = dot < 1e-6 ? 0 : Math.min(2 / dot, 9);
+            // |m| * f / 2 is the mitre length in widths; clamp it to 3
+            double len = Math.hypot(mx, my) * f / 2;
+            if (len > 3) f *= 3 / len;
+            out[2 * i] = poly[2 * i] + mx * f / 2 * width;
+            out[2 * i + 1] = poly[2 * i + 1] + my * f / 2 * width;
+        }
+        return out;
+    }
+
+    /** Unit normal of edge a->b pointing away from the polygon interior (side = sign of the polygon's area). */
+    private static double[] outward(double[] poly, int a, int b, double side) {
+        double dx = poly[2 * b] - poly[2 * a], dy = poly[2 * b + 1] - poly[2 * a + 1];
+        double len = Math.hypot(dx, dy);
+        if (len < 1e-12) return new double[] {0, 0};
+        return new double[] {dy / len * side, -dx / len * side};
+    }
+
+    /** Distance from (px, py) to the segment (ax, ay)-(bx, by). */
+    public static double distanceToSegment(double px, double py, double ax, double ay, double bx, double by) {
+        double dx = bx - ax, dy = by - ay;
+        double len2 = dx * dx + dy * dy;
+        double t = len2 < 1e-12 ? 0 : Math.clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0.0, 1.0);
+        return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    }
 }

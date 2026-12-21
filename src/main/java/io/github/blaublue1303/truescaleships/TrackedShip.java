@@ -14,7 +14,18 @@ public final class TrackedShip {
     /** One picture to draw; world = affine(pixel). */
     public record DrawPart(ShipShape shape, double[] world) {}
 
-    public record View(double x, double z, List<DrawPart> parts) {}
+    public record View(double x, double z, List<DrawPart> parts) {
+        /** The same view drawn k times bigger around the middle of all its parts (k = 1: unchanged). */
+        public View enlarged(double k) {
+            if (parts.isEmpty() || Math.abs(k - 1) < 1e-9) return this;
+            double[] box = null;
+            for (DrawPart part : parts) box = Geo.bounds(part.world(), part.shape().width, part.shape().height, box);
+            double cx = (box[0] + box[2]) / 2, cz = (box[1] + box[3]) / 2;
+            List<DrawPart> big = new ArrayList<>(parts.size());
+            for (DrawPart part : parts) big.add(new DrawPart(part.shape(), Geo.scaleAbout(part.world(), cx, cz, k)));
+            return new View(x, z, big);
+        }
+    }
 
     private record Live(ClientSubLevel main, BlockPos transponder, List<ClientSubLevel> parts) {}
 

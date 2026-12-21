@@ -32,6 +32,7 @@ final class MinimapOverlays {
         ResourceKey<Level> dimension;
         String name;
         List<Integer> colors = List.of();
+        String style = "";
     }
 
     private static final Map<UUID, Entry> ENTRIES = new HashMap<>();
@@ -62,7 +63,7 @@ final class MinimapOverlays {
         if (api == null || failed || !TrueScaleShips.active()) return;
         try {
             Set<UUID> present = new HashSet<>();
-            if (Minecraft.getInstance().level != null && TrueScaleConfig.SHOW_ON_MINIMAP.get()) {
+            if (Minecraft.getInstance().level != null && FullscreenRenderer.showOnMinimap()) {
                 for (TrackedShip ship : ships) {
                     present.add(ship.id);
                     update(ship, ENTRIES.computeIfAbsent(ship.id, id -> new Entry()));
@@ -86,7 +87,7 @@ final class MinimapOverlays {
     }
 
     private static void update(TrackedShip ship, Entry entry) throws Exception {
-        TrackedShip.View view = ship.view(false);
+        TrackedShip.View view = ship.view(false).enlarged(TrueScaleConfig.get(TrueScaleConfig.SIZE_SCALE));
         List<int[]> outlines = new ArrayList<>();
         List<Integer> colors = new ArrayList<>();
         for (TrackedShip.DrawPart part : view.parts()) {
@@ -104,9 +105,15 @@ final class MinimapOverlays {
             outlines.add(new int[] {(int) Math.floor(view.x()), (int) Math.floor(view.z())});
             colors.add(-1);
         }
-        String name = TrueScaleConfig.SHOW_NAMES.get() ? ship.marker().shipName() : "";
+        TrueScaleConfig.NameMode nameMode = FullscreenRenderer.nameMode();
+        String name = nameMode == TrueScaleConfig.NameMode.HOVER ? "" : ship.marker().shipName();
+        float nameScale = (float) TrueScaleConfig.get(TrueScaleConfig.NAME_SCALE);
+        float strokeWidth = (float) TrueScaleConfig.get(TrueScaleConfig.OUTLINE_WIDTH);
+        int strokeColor = TrueScaleConfig.rgb(TrueScaleConfig.OUTLINE_COLOR, 0x1A1A1A);
+        String style = nameMode + "/" + nameScale + "/" + strokeWidth + "/" + strokeColor;
         ResourceKey<Level> dimension = ship.marker().dimension();
-        boolean rebuild = !dimension.equals(entry.dimension) || !name.equals(entry.name) || !colors.equals(entry.colors);
+        boolean rebuild = !dimension.equals(entry.dimension) || !name.equals(entry.name) || !colors.equals(entry.colors)
+                || !style.equals(entry.style);
         if (rebuild) {
             entry.overlays.forEach(api::remove);
             entry.overlays.clear();
@@ -130,7 +137,8 @@ final class MinimapOverlays {
                 if (rebuild) {
                     overlay = new PolygonOverlay(TrueScaleShips.ID, dimension, new ShapeProperties()
                             .setFillColor(colors.get(i)).setFillOpacity(0.85f)
-                            .setStrokeColor(0x202020).setStrokeOpacity(0.9f).setStrokeWidth(1), polygon);
+                            .setStrokeColor(strokeColor).setStrokeOpacity(strokeWidth > 0 ? 0.95f : 0f)
+                            .setStrokeWidth(Math.max(strokeWidth, 0.01f)), polygon);
                 } else {
                     overlay = ((PolygonOverlay) entry.overlays.get(i)).setOuterArea(polygon);
                 }
@@ -139,7 +147,8 @@ final class MinimapOverlays {
                 overlay.setDimension(dimension).setOverlayGroupName("Automated Logistics").setDisplayOrder(10_000).setActiveUIs(Context.UI.Minimap);
                 if (i == 0 && !name.isBlank()) {
                     overlay.setLabel(name).setTextProperties(new TextProperties().setColor(0xF4D78A).setBackgroundColor(0)
-                            .setBackgroundOpacity(0.5f).setFontShadow(false).setOffsetY(-12).setActiveUIs(Context.UI.Minimap));
+                            .setBackgroundOpacity(0.5f).setFontShadow(false).setScale(nameScale)
+                            .setOffsetY(nameMode == TrueScaleConfig.NameMode.INSIDE ? 0 : -12).setActiveUIs(Context.UI.Minimap));
                 }
                 entry.overlays.add(overlay);
             }
@@ -149,6 +158,7 @@ final class MinimapOverlays {
         entry.outlines = outlines;
         entry.colors = colors;
         entry.name = name;
+        entry.style = style;
         entry.dimension = dimension;
     }
 }

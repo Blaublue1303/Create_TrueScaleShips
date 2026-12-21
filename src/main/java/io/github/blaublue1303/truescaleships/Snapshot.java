@@ -37,6 +37,26 @@ public record Snapshot(List<Part> parts) {
         return Minecraft.getInstance().gameDirectory.toPath().resolve("truescale_ships").resolve(id + ".nbt");
     }
 
+    /** Removes remembered shapes that were not written for 90 days (ships that no longer exist). */
+    public static void cleanOld() {
+        Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("truescale_ships");
+        Util.ioPool().execute(() -> {
+            synchronized (Snapshot.class) {
+                if (!Files.isDirectory(dir)) return;
+                long limit = System.currentTimeMillis() - 90L * 24 * 3600 * 1000;
+                try (var files = Files.list(dir)) {
+                    files.filter(p -> p.getFileName().toString().endsWith(".nbt")).forEach(p -> {
+                        try {
+                            if (Files.getLastModifiedTime(p).toMillis() < limit) Files.deleteIfExists(p);
+                        } catch (IOException ignored) {
+                        }
+                    });
+                } catch (IOException ignored) {
+                }
+            }
+        });
+    }
+
     public static void save(UUID id, Stored stored) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("version", 1);
@@ -63,6 +83,10 @@ public record Snapshot(List<Part> parts) {
                     NbtIo.writeCompressed(tag, temp);
                     Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException exception) {
+                    try {
+                        Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".tmp"));
+                    } catch (IOException ignored) {
+                    }
                     TrueScaleShips.LOGGER.warn("Could not save the map shape of ship {}", id, exception);
                 }
             }

@@ -12,8 +12,11 @@
   "truescale_ships.config.outlineColor": "Randfarbe",
   "truescale_ships.config.outlineColor.tooltip": "Als #RRGGBB, zum Beispiel #1A1A1A (dunkel) oder #FFFFFF (weiß).",
   "truescale_ships.config.showOnMinimap": "Auf der Minimap anzeigen",
+  "truescale_ships.config.showOnMinimap.tooltip": "Zeichnet Schiffsumrisse auf der Minimap von JourneyMap.",
   "truescale_ships.config.minPixels": "Mindestgröße in Pixeln",
+  "truescale_ships.config.minPixels.tooltip": "Schiffe, die auf der herausgezoomten Karte kleiner wären, werden als Punkt gezeichnet. 0 = immer exakt.",
   "truescale_ships.config.unknownIconSize": "Icongröße bei unbekannter Form",
+  "truescale_ships.config.unknownIconSize.tooltip": "Icongröße in Pixeln für Schiffe, bei denen dieser Client noch nicht in der Nähe war.",
   "truescale_ships.config.labels": "Namen",
   "truescale_ships.config.names": "Schiffsnamen",
   "truescale_ships.config.names.tooltip": "ABOVE = über dem Schiff, INSIDE = im Schiff, HOVER = nur beim Drüberfahren mit der Maus.",
@@ -24,5 +27,6 @@
   "truescale_ships.config.showRoutes.tooltip": "Aufgezeichnete Strecken von Automated Logistics auf der großen Karte. Auch über den Knopf auf der Karte schaltbar.",
   "truescale_ships.config.routeColor": "Streckenfarbe",
   "truescale_ships.config.routeColor.tooltip": "Als #RRGGBB.",
-  "truescale_ships.config.routeWidth": "Streckenbreite"
+  "truescale_ships.config.routeWidth": "Streckenbreite",
+  "truescale_ships.config.routeWidth.tooltip": "Linienbreite der Strecken in Pixeln."
 }

@@ -20,6 +20,8 @@ public final class TrueScaleShips {
     /** How often the mixins hid an icon of Automated Logistics; the in-game self test checks that they work. */
     public static int hiddenFullscreenFrames, hiddenMinimapRefreshes;
 
+    private static boolean cleaned;
+
     public TrueScaleShips(ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, TrueScaleConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
@@ -60,6 +62,10 @@ public final class TrueScaleShips {
     private static void onClientTick(ClientTickEvent.Post event) {
         if (failed) return;
         try {
+            if (!cleaned) {
+                cleaned = true;
+                Snapshot.cleanOld();
+            }
             ShipTracker.INSTANCE.tick();
         } catch (RuntimeException | LinkageError exception) {
             disable("client tick", exception);

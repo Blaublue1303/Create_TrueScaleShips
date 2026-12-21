@@ -63,7 +63,7 @@ final class MinimapOverlays {
         if (api == null || failed || !TrueScaleShips.active()) return;
         try {
             Set<UUID> present = new HashSet<>();
-            if (Minecraft.getInstance().level != null && TrueScaleConfig.SHOW_ON_MINIMAP.get()) {
+            if (Minecraft.getInstance().level != null && FullscreenRenderer.showOnMinimap()) {
                 for (TrackedShip ship : ships) {
                     present.add(ship.id);
                     update(ship, ENTRIES.computeIfAbsent(ship.id, id -> new Entry()));

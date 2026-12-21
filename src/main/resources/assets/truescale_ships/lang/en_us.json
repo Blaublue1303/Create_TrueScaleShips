@@ -12,8 +12,11 @@
   "truescale_ships.config.outlineColor": "Border colour",
   "truescale_ships.config.outlineColor.tooltip": "As #RRGGBB, for example #1A1A1A (dark) or #FFFFFF (white).",
   "truescale_ships.config.showOnMinimap": "Show on minimap",
+  "truescale_ships.config.showOnMinimap.tooltip": "Draws ship outlines on JourneyMap's minimap.",
   "truescale_ships.config.minPixels": "Minimum size in pixels",
+  "truescale_ships.config.minPixels.tooltip": "Ships that would be smaller than this on a zoomed out map are drawn as a dot. 0 = always exact.",
   "truescale_ships.config.unknownIconSize": "Icon size for unknown shapes",
+  "truescale_ships.config.unknownIconSize.tooltip": "Icon size in pixels for ships this client has not been close to yet.",
   "truescale_ships.config.labels": "Names",
   "truescale_ships.config.names": "Ship names",
   "truescale_ships.config.names.tooltip": "ABOVE the ship, INSIDE the ship, or only on HOVER.",
@@ -24,5 +27,6 @@
   "truescale_ships.config.showRoutes.tooltip": "Recorded routes of Automated Logistics on the fullscreen map. Also switched with the button on the map.",
   "truescale_ships.config.routeColor": "Route colour",
   "truescale_ships.config.routeColor.tooltip": "As #RRGGBB.",
-  "truescale_ships.config.routeWidth": "Route width"
+  "truescale_ships.config.routeWidth": "Route width",
+  "truescale_ships.config.routeWidth.tooltip": "Line width of routes in pixels."
 }

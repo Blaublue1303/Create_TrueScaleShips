@@ -105,7 +105,10 @@ public final class ShipTracker {
 
     private void findLoadedShips(ClientLevel level) {
         ClientSubLevelContainer container = SubLevelContainer.getContainer(level);
-        if (container == null || ships.isEmpty()) return;
+        if (container == null || ships.isEmpty()) {
+            scanner.retain(Set.of());
+            return;
+        }
         Map<UUID, Found> transponders = new HashMap<>();
         Map<UUID, UUID> shipOfSubLevel = new HashMap<>();
         Set<UUID> loaded = new HashSet<>();

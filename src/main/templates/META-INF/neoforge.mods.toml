@@ -8,7 +8,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="blaublue1303"
-credits="Made with AI assistance (Claude by Anthropic). Draws the vehicles of Create Aeronautics: Automated Logistics by SprocketGames."
+credits="Made with AI assistance. Draws the vehicles of Create Aeronautics: Automated Logistics by SprocketGames."
 # Client only: servers do not need it, and a server without it does not matter for joining.
 displayTest="IGNORE_ALL_VERSION"
 description='''

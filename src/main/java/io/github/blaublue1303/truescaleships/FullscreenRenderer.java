@@ -104,9 +104,9 @@ final class FullscreenRenderer {
                 continue;
             }
 
-            double minHalf = TrueScaleConfig.MIN_PIXELS.get() / 2.0;
+            double minHalf = minPixels() / 2.0;
             if (box == null) {
-                int size = TrueScaleConfig.UNKNOWN_ICON_SIZE.get();
+                int size = unknownIconSize();
                 drawIcon(graphics, ship.marker(), x, y, size);
                 halfWidth = halfHeight = size / 2.0;
             } else if (Math.max(halfWidth, halfHeight) < minHalf) {
@@ -148,6 +148,30 @@ final class FullscreenRenderer {
         } else if (hoveredRoute != null) {
             lastRouteTooltip = hoveredRoute;
             graphics.renderTooltip(mc.font, RouteOverlay.tooltip(hoveredRoute), Optional.empty(), mx, my);
+        }
+    }
+
+    static int minPixels() {
+        try {
+            return TrueScaleConfig.MIN_PIXELS.get();
+        } catch (IllegalStateException notLoaded) {
+            return 6;
+        }
+    }
+
+    static int unknownIconSize() {
+        try {
+            return TrueScaleConfig.UNKNOWN_ICON_SIZE.get();
+        } catch (IllegalStateException notLoaded) {
+            return 16;
+        }
+    }
+
+    static boolean showOnMinimap() {
+        try {
+            return TrueScaleConfig.SHOW_ON_MINIMAP.get();
+        } catch (IllegalStateException notLoaded) {
+            return true;
         }
     }
 

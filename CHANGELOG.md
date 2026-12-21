@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1] - 2026-12-21
+
+- A broken config value can no longer switch the whole mod off (minimum size, unknown icon size, minimap switch).
+- Tooltips for the remaining config options.
+- Remembered ship shapes older than 90 days are deleted; leftover temporary files are cleaned up.
+- Scans of ships that left the loaded area are released from memory.
+
 ## [1.3.0] - 2026-12-17
 
 - Ships are drawn a bit bigger than they really are (`sizeScale`, default 1.25), so they are easier to see.

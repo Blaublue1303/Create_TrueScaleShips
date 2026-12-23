@@ -6,6 +6,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /** Client settings, editable in game under Mods > Create: True Scale Ships > Config. */
 final class TrueScaleConfig {
     enum NameMode { ABOVE, INSIDE, HOVER }
+    enum RouteColors { PER_SHIP, SINGLE }
 
     static final ModConfigSpec.DoubleValue SIZE_SCALE;
     static final ModConfigSpec.DoubleValue OUTLINE_WIDTH;
@@ -19,6 +20,11 @@ final class TrueScaleConfig {
     static final ModConfigSpec.IntValue MIN_PIXELS;
     static final ModConfigSpec.IntValue UNKNOWN_ICON_SIZE;
     static final ModConfigSpec.DoubleValue ROUTE_OPACITY;
+    static final ModConfigSpec.BooleanValue SHOW_DIRECTION;
+    static final ModConfigSpec.BooleanValue SHOW_LIST_BUTTON;
+    static final ModConfigSpec.EnumValue<RouteColors> ROUTE_COLORS;
+    static final ModConfigSpec.BooleanValue ROUTE_ARROWS;
+    static final ModConfigSpec.BooleanValue STATION_NAMES;
     static final ModConfigSpec SPEC;
 
     static {
@@ -36,6 +42,10 @@ final class TrueScaleConfig {
                 .translation("truescale_ships.config.minPixels").defineInRange("minPixels", 3, 0, 32);
         UNKNOWN_ICON_SIZE = builder.comment("Icon size for ships this client has never been close to.")
                 .translation("truescale_ships.config.unknownIconSize").defineInRange("unknownIconSize", 14, 4, 64);
+        SHOW_DIRECTION = builder.comment("Small arrow in the direction of travel next to moving ships on the fullscreen map.")
+                .translation("truescale_ships.config.showDirection").define("showDirection", true);
+        SHOW_LIST_BUTTON = builder.comment("Button on the fullscreen map that opens a list of all ships.")
+                .translation("truescale_ships.config.showListButton").define("showListButton", true);
         builder.pop();
 
         builder.translation("truescale_ships.config.labels").push("names");
@@ -48,12 +58,18 @@ final class TrueScaleConfig {
         builder.translation("truescale_ships.config.routeSection").push("routes");
         SHOW_ROUTES = builder.comment("Show the recorded routes of Automated Logistics on the fullscreen map. Also switched with the button on the map.")
                 .translation("truescale_ships.config.showRoutes").define("showRoutes", true);
-        ROUTE_COLOR = builder.comment("Colour of the routes, as #RRGGBB.")
+        ROUTE_COLORS = builder.comment("PER_SHIP: the routes of every ship have their own colour. SINGLE: all routes use routeColor.")
+                .translation("truescale_ships.config.routeColors").defineEnum("routeColors", RouteColors.PER_SHIP);
+        ROUTE_COLOR = builder.comment("Colour of the routes with routeColors = SINGLE, as #RRGGBB.")
                 .translation("truescale_ships.config.routeColor").define("routeColor", "#7CC4FF", TrueScaleConfig::isColor);
         ROUTE_WIDTH = builder.comment("Width of the route lines in GUI pixels.")
                 .translation("truescale_ships.config.routeWidth").defineInRange("routeWidth", 2.0, 0.5, 8.0);
         ROUTE_OPACITY = builder.comment("How opaque the route lines are. 1.0 = solid, lower = see-through.")
                 .translation("truescale_ships.config.routeOpacity").defineInRange("routeOpacity", 1.0, 0.1, 1.0);
+        ROUTE_ARROWS = builder.comment("Small arrows along the routes in the direction of travel.")
+                .translation("truescale_ships.config.routeArrows").define("routeArrows", true);
+        STATION_NAMES = builder.comment("Names of the stations at the ends of the routes, where there is room for them.")
+                .translation("truescale_ships.config.stationNames").define("stationNames", true);
         builder.pop();
         SPEC = builder.build();
     }
@@ -72,6 +88,14 @@ final class TrueScaleConfig {
             return s.length() == 6 ? Integer.parseInt(s.toLowerCase(Locale.ROOT), 16) : fallback;
         } catch (RuntimeException e) {
             return fallback;
+        }
+    }
+
+    static boolean isOn(ModConfigSpec.BooleanValue value) {
+        try {
+            return value.get();
+        } catch (IllegalStateException notLoaded) {
+            return value.getDefault();
         }
     }
 

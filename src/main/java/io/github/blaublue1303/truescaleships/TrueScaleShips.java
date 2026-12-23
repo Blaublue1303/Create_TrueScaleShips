@@ -18,7 +18,7 @@ public final class TrueScaleShips {
     static final Logger LOGGER = LogUtils.getLogger();
     private static volatile boolean failed;
     /** How often the mixins hid an icon of Automated Logistics; the in-game self test checks that they work. */
-    public static int hiddenFullscreenFrames, hiddenMinimapRefreshes;
+    public static int hiddenFullscreenFrames, hiddenMinimapRefreshes, hiddenXaeroFrames, hiddenXaeroMinimapIcons;
 
     private static boolean cleaned;
 
@@ -26,7 +26,10 @@ public final class TrueScaleShips {
         container.registerConfig(ModConfig.Type.CLIENT, TrueScaleConfig.SPEC);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         NeoForge.EVENT_BUS.addListener(TrueScaleShips::onClientTick);
-        NeoForge.EVENT_BUS.addListener(RouteOverlay::onMouseButton);
+        NeoForge.EVENT_BUS.addListener(FullscreenRenderer::onMouseButton);
+        NeoForge.EVENT_BUS.addListener(FullscreenRenderer::onMouseScrolled);
+        if (MapMods.XAERO_WORLD_MAP) NeoForge.EVENT_BUS.addListener(XaeroWorldMap::onScreenRender);
+        if (!MapMods.JOURNEYMAP && !MapMods.XAERO) LOGGER.warn("Neither JourneyMap nor Xaero's maps are installed, there is no map to draw ships on");
         if (SelfTest.enabled()) NeoForge.EVENT_BUS.addListener(SelfTest::onClientTick);
         LOGGER.info("True Scale Ships loaded");
     }
@@ -36,6 +39,9 @@ public final class TrueScaleShips {
      * icons again, so the ships never vanish from the map.
      */
     public static boolean active() { return !failed; }
+
+    /** True while the mod draws the ships on Xaero's Minimap. */
+    public static boolean drawsXaeroMinimap() { return !failed && XaeroMinimapShips.draws(); }
 
     /** True while the mod draws the minimap outlines; otherwise Automated Logistics keeps its minimap icons. */
     public static boolean drawsMinimap() {
@@ -53,9 +59,9 @@ public final class TrueScaleShips {
         failed = true;
         LOGGER.error("True Scale Ships stopped for this session ({}). Automated Logistics shows its own icons again.", where, error);
         try {
-            MinimapOverlays.removeAll();
+            if (MapMods.JOURNEYMAP) MinimapOverlays.removeAll();
         } catch (RuntimeException | LinkageError ignored) {
-            // JourneyMap is broken too, nothing left to clean up
+            // the map mod is broken too, nothing left to clean up
         }
     }
 
@@ -66,7 +72,9 @@ public final class TrueScaleShips {
                 cleaned = true;
                 Snapshot.cleanOld();
             }
+            if (MapMods.XAERO_MINIMAP) XaeroMinimapShips.register();
             ShipTracker.INSTANCE.tick();
+            FullscreenRenderer.tick();
         } catch (RuntimeException | LinkageError exception) {
             disable("client tick", exception);
         }

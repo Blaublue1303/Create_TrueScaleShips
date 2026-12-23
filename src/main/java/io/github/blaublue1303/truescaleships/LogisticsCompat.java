@@ -4,17 +4,22 @@ import java.lang.reflect.Method;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.sprocketgames.create_aeronautics_automated_logistics.AutomatedLogisticsClientConfig;
 
-/** Map settings exist since Automated Logistics 0.7.0; with 0.6.2 the defaults are used. */
+/** Map settings exist since Automated Logistics 0.7.0; with older versions the defaults are used. */
 final class LogisticsCompat {
-    private static final ModConfigSpec.BooleanValue ENABLED = findSwitch();
+    private static final ModConfigSpec.BooleanValue JOURNEYMAP = findSwitch("ENABLE_JOURNEYMAP_INTEGRATION");
+    private static final ModConfigSpec.BooleanValue XAERO = findSwitch("ENABLE_XAERO_MAPS_INTEGRATION");
     private static final Method LABEL_SCALE = findLabelScale();
 
     private LogisticsCompat() {}
 
-    static boolean journeyMapEnabled() {
-        if (ENABLED == null) return true;
+    static boolean journeyMapEnabled() { return isOn(JOURNEYMAP); }
+
+    static boolean xaeroEnabled() { return isOn(XAERO); }
+
+    private static boolean isOn(ModConfigSpec.BooleanValue value) {
+        if (value == null) return true;
         try {
-            return ENABLED.get();
+            return value.get();
         } catch (IllegalStateException notLoadedYet) {
             return true;
         }
@@ -29,9 +34,9 @@ final class LogisticsCompat {
         }
     }
 
-    private static ModConfigSpec.BooleanValue findSwitch() {
+    private static ModConfigSpec.BooleanValue findSwitch(String name) {
         try {
-            return (ModConfigSpec.BooleanValue) AutomatedLogisticsClientConfig.class.getField("ENABLE_JOURNEYMAP_INTEGRATION").get(null);
+            return (ModConfigSpec.BooleanValue) AutomatedLogisticsClientConfig.class.getField(name).get(null);
         } catch (ReflectiveOperationException | ClassCastException olderVersion) {
             return null;
         }

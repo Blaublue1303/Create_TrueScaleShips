@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 /** Top-down picture of one sub-level. One pixel = `step` blocks, colours are ABGR (NativeImage order), 0 = empty. */
 public final class ShipShape {
     private static final Set<ShipShape> WITH_TEXTURE = new HashSet<>();
+    private static final int MAX_MINIMAP_PIECES = 4, MAX_MINIMAP_CORNERS = 48;
     private static int nextTexture;
 
     public final int width;
@@ -25,6 +26,8 @@ public final class ShipShape {
     /** Convex outline in pixel coordinates. */
     public final double[] hull;
 
+    private List<double[]> outlines;
+    private List<double[]> minimapOutlines;
     private ResourceLocation texture;
     private long lastUsed;
 
@@ -60,6 +63,45 @@ public final class ShipShape {
     }
 
     public boolean isEmpty() { return hull.length < 6; }
+
+    /** Real outer outlines in pixel coordinates, one per separate piece, biggest first. */
+    List<double[]> outlines() {
+        if (outlines == null) outlines = Outlines.trace(pixels, width, height);
+        return outlines;
+    }
+
+    /** The outlines of the biggest pieces with few corners, for maps that only draw polygons. */
+    List<double[]> minimapOutlines() {
+        if (minimapOutlines == null) {
+            List<double[]> result = new ArrayList<>();
+            double biggest = 0;
+            for (double[] outline : outlines()) {
+                double area = Outlines.area(outline);
+                biggest = Math.max(biggest, area);
+                if (result.size() == MAX_MINIMAP_PIECES || area < biggest * 0.05) break;
+                result.add(Outlines.simplify(outline, MAX_MINIMAP_CORNERS));
+            }
+            minimapOutlines = List.copyOf(result);
+        }
+        return minimapOutlines;
+    }
+
+    /**
+     * Border as one rectangle per straight piece of the outline, {x0, y0, ... x3, y3} in pixel coordinates, reaching
+     * ex / ey pixels to all sides. Draw the ship on top, then only the outer half stays visible.
+     */
+    List<double[]> borderQuads(double ex, double ey) {
+        List<double[]> quads = new ArrayList<>();
+        for (double[] outline : outlines()) {
+            for (int i = 0; i < outline.length; i += 2) {
+                double x0 = outline[i], y0 = outline[i + 1];
+                double x1 = outline[(i + 2) % outline.length], y1 = outline[(i + 3) % outline.length];
+                double left = Math.min(x0, x1) - ex, right = Math.max(x0, x1) + ex, top = Math.min(y0, y1) - ey, bottom = Math.max(y0, y1) + ey;
+                quads.add(new double[] {left, top, left, bottom, right, bottom, right, top});
+            }
+        }
+        return quads;
+    }
 
     public ResourceLocation texture() {
         lastUsed = System.currentTimeMillis();

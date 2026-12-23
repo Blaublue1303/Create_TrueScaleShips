@@ -91,14 +91,15 @@ final class MinimapOverlays {
         List<int[]> outlines = new ArrayList<>();
         List<Integer> colors = new ArrayList<>();
         for (TrackedShip.DrawPart part : view.parts()) {
-            double[] hull = part.shape().hull;
-            double[] world = new double[hull.length];
-            for (int i = 0; i < hull.length; i += 2) {
-                world[i] = Geo.mapX(part.world(), hull[i], hull[i + 1]);
-                world[i + 1] = Geo.mapZ(part.world(), hull[i], hull[i + 1]);
+            for (double[] outline : part.shape().minimapOutlines()) {
+                double[] world = new double[outline.length];
+                for (int i = 0; i < outline.length; i += 2) {
+                    world[i] = Geo.mapX(part.world(), outline[i], outline[i + 1]);
+                    world[i + 1] = Geo.mapZ(part.world(), outline[i], outline[i + 1]);
+                }
+                outlines.add(Geo.blockPolygon(world));
+                colors.add(part.shape().averageRgb);
             }
-            outlines.add(Geo.blockPolygon(world));
-            colors.add(part.shape().averageRgb);
         }
         boolean unknown = outlines.isEmpty();
         if (unknown) {

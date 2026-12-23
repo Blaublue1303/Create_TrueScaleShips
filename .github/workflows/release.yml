@@ -35,10 +35,17 @@ jobs:
         if: steps.ver.outputs.new == 'true'
       - run: ./gradlew build
         if: steps.ver.outputs.new == 'true'
+      # CurseForge gets this text as changelog as well (repository curseforge_upload).
+      - name: Changelog dieser Version
+        if: steps.ver.outputs.new == 'true'
+        run: |
+          version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          awk -v head="## [$version]" 'index($0, head) == 1 {on=1; next} /^## /{on=0} on' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
       - uses: softprops/action-gh-release@v2
         if: steps.ver.outputs.new == 'true'
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           files: build/libs/*.jar
-          generate_release_notes: true
+          body_path: release-notes.md

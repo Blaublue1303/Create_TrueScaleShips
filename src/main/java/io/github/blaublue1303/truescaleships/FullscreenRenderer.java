@@ -8,43 +8,54 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
-import journeymap.api.v2.client.display.Context;
-import journeymap.api.v2.client.event.FullscreenRenderEvent;
-import journeymap.api.v2.client.fullscreen.IFullscreen;
-import journeymap.api.v2.client.util.UIState;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.sprocketgames.create_aeronautics_automated_logistics.map.ShipMapMarker;
 import net.sprocketgames.create_aeronautics_automated_logistics.route.TransportMode;
 import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
 
-/** Draws the ships on JourneyMap's fullscreen map with the same block scale as the map itself, like Create's trains. */
+/** Draws the ships on a fullscreen map with the same block scale as the map itself, like Create's trains. */
 final class FullscreenRenderer {
     private static final float SHAPE_Z = 100;
     private static final float LABEL_Z = 300;
 
     /** For the in-game self test: what the last frame drew. */
     static int lastDrawnParts;
-    static java.util.UUID lastTooltipShip;
-    static RouteOverlay.Route lastRouteTooltip;
+    static int lastDrawnArrows;
+    static UUID lastTooltipShip;
+    static RouteOverlay.Hover lastRouteTooltip;
     static boolean lastButtonHovered;
+
+    private static MapView current;
+    private static UUID highlighted;
+    private static UUID followed;
+    private static double followedX, followedZ;
+    private static long nextMove;
+    /** The left mouse button went down on our controls, so its release belongs to them as well. */
+    private static boolean pressedControls;
 
     private FullscreenRenderer() {}
 
-    static void render(FullscreenRenderEvent event) {
-        if (!TrueScaleShips.active() || !ShipTracker.enabled()) return;
-        GuiGraphics graphics = event.getGraphics();
-        // An exception here would make JourneyMap close the map, so switch the mod off instead.
+    static void render(MapView view) {
+        if (!TrueScaleShips.active()) return;
+        GuiGraphics graphics = view.graphics();
+        // An exception here would make the map mod close the map or crash, so switch this mod off instead.
         graphics.pose().pushPose();
         try {
-            renderShips(event, graphics);
+            current = view;
+            graphics.flush();
+            renderShips(view, graphics);
         } catch (RuntimeException | LinkageError exception) {
             TrueScaleShips.disable("fullscreen map", exception);
         } finally {
@@ -54,43 +65,35 @@ final class FullscreenRenderer {
         }
     }
 
-    private static void renderShips(FullscreenRenderEvent event, GuiGraphics graphics) {
-        IFullscreen fullscreen = event.getFullscreen();
-        UIState state = fullscreen.getUiState();
-        Minecraft mc = Minecraft.getInstance();
-        if (state == null || state.ui != Context.UI.Fullscreen || !state.active || mc.level == null) return;
-
-        Screen screen = fullscreen.getScreen();
-        double guiScale = (double) mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth();
-        double scale = state.blockSize / guiScale;
-        double mapX = fullscreen.getCenterBlockX(true);
-        double mapZ = fullscreen.getCenterBlockZ(true);
-        double mouseX = mapX + (event.getMouseX() - screen.width / 2.0) / scale;
-        double mouseZ = mapZ + (event.getMouseY() - screen.height / 2.0) / scale;
-        graphics.flush();
-
-        RouteOverlay.Route hoveredRoute = RouteOverlay.draw(graphics, mc.level.dimension(), mapX, mapZ, scale,
-                screen.width, screen.height, event.getMouseX(), event.getMouseY());
+    private static void renderShips(MapView view, GuiGraphics graphics) {
+        Font font = Minecraft.getInstance().font;
+        double scale = view.scale();
+        int mx = view.mouseX(), my = view.mouseY();
+        boolean onControls = MapControls.contains(mx, my);
+        // Hovering a ship highlights its routes; the ship is only known after drawing, one frame later is fine.
+        RouteOverlay.Hover hoveredRoute = RouteOverlay.draw(view, highlighted);
 
         double enlarge = TrueScaleConfig.get(TrueScaleConfig.SIZE_SCALE);
         double outline = TrueScaleConfig.get(TrueScaleConfig.OUTLINE_WIDTH);
         int outlineColor = 0xFF000000 | TrueScaleConfig.rgb(TrueScaleConfig.OUTLINE_COLOR, 0x1A1A1A);
         TrueScaleConfig.NameMode names = nameMode();
+        boolean arrows = TrueScaleConfig.isOn(TrueScaleConfig.SHOW_DIRECTION);
 
         TrackedShip hovered = null;
-        int drawnParts = 0;
+        int drawnParts = 0, drawnArrows = 0;
         List<Runnable> labels = new ArrayList<>();
+        List<float[]> labelBoxes = new ArrayList<>();
         for (TrackedShip ship : ShipTracker.INSTANCE.ships()) {
-            if (!ship.marker().dimension().equals(mc.level.dimension())) continue;
-            TrackedShip.View view = ship.view(true).enlarged(enlarge);
-            double centerX = view.x(), centerZ = view.z();
+            if (!ship.marker().dimension().equals(view.dimension())) continue;
+            TrackedShip.View shape = ship.view(true).enlarged(enlarge);
+            double centerX = shape.x(), centerZ = shape.z();
             double halfWidth = 0, halfHeight = 0;
             boolean hit = false;
 
             double[] box = null;
-            for (TrackedShip.DrawPart part : view.parts()) {
+            for (TrackedShip.DrawPart part : shape.parts()) {
                 box = Geo.bounds(part.world(), part.shape().width, part.shape().height, box);
-                hit |= Geo.contains(part.world(), part.shape().width, part.shape().height, mouseX, mouseZ);
+                hit |= Geo.contains(part.world(), part.shape().width, part.shape().height, view.mouseWorldX(), view.mouseWorldZ());
             }
             if (box != null) {
                 centerX = (box[0] + box[2]) / 2;
@@ -98,9 +101,9 @@ final class FullscreenRenderer {
                 halfWidth = (box[2] - box[0]) / 2 * scale;
                 halfHeight = (box[3] - box[1]) / 2 * scale;
             }
-            float x = (float) (screen.width / 2.0 + (centerX - mapX) * scale);
-            float y = (float) (screen.height / 2.0 + (centerZ - mapZ) * scale);
-            if (x + halfWidth < -60 || y + halfHeight < -30 || x - halfWidth > screen.width + 60 || y - halfHeight > screen.height + 30) {
+            float x = (float) view.screenX(centerX);
+            float y = (float) view.screenY(centerZ);
+            if (x + halfWidth < -60 || y + halfHeight < -30 || x - halfWidth > view.width() + 60 || y - halfHeight > view.height() + 30) {
                 continue;
             }
 
@@ -111,45 +114,134 @@ final class FullscreenRenderer {
                 halfWidth = halfHeight = size / 2.0;
             } else if (Math.max(halfWidth, halfHeight) < minHalf) {
                 drawDot(graphics, x, y, minHalf + outline, outlineColor & 0xFFFFFF);
-                drawDot(graphics, x, y, minHalf, view.parts().get(0).shape().averageRgb);
+                drawDot(graphics, x, y, minHalf, shape.parts().get(0).shape().averageRgb);
                 halfWidth = halfHeight = minHalf;
             } else {
+                graphics.flush();
                 if (outline > 0) {
-                    for (TrackedShip.DrawPart part : view.parts()) drawOutline(graphics, part, mapX, mapZ, scale, screen, outline, outlineColor);
+                    for (TrackedShip.DrawPart part : shape.parts()) drawOutline(view, part, outline, outlineColor);
                 }
-                for (TrackedShip.DrawPart part : view.parts()) drawPart(graphics, part, mapX, mapZ, scale, screen);
-                drawnParts += view.parts().size();
+                for (TrackedShip.DrawPart part : shape.parts()) drawPart(view, part);
+                drawnParts += shape.parts().size();
+            }
+            if (arrows && ship.speed() > 0) {
+                drawDirection(graphics, x, y, halfWidth + outline, halfHeight + outline, ship.heading());
+                drawnArrows++;
             }
 
             double reachX = Math.max(box == null ? halfWidth : 0, 4), reachY = Math.max(box == null ? halfHeight : 0, 4);
-            hit |= Math.abs(event.getMouseX() - x) <= reachX && Math.abs(event.getMouseY() - y) <= reachY;
-            if (hit) hovered = ship;
+            hit |= Math.abs(mx - x) <= reachX && Math.abs(my - y) <= reachY;
+            if (hit && !onControls) hovered = ship;
             String name = ship.marker().shipName();
-            if (names == TrueScaleConfig.NameMode.ABOVE) {
-                float top = (float) (y - halfHeight - outline);
-                labels.add(() -> drawLabel(graphics, name, x, top, false));
-            } else if (names == TrueScaleConfig.NameMode.INSIDE) {
-                labels.add(() -> drawLabel(graphics, name, x, y, true));
+            if (names != TrueScaleConfig.NameMode.HOVER && !name.isBlank()) {
+                boolean inside = names == TrueScaleConfig.NameMode.INSIDE;
+                float top = inside ? y : (float) (y - halfHeight - outline);
+                labels.add(() -> drawLabel(graphics, name, x, top, inside));
+                labelBoxes.add(labelBox(font, name, x, top, inside));
             }
         }
+        RouteOverlay.drawStationNames(view, labelBoxes);
         // names last, so that no other ship covers them
         labels.forEach(Runnable::run);
         graphics.flush();
         lastDrawnParts = drawnParts;
+        lastDrawnArrows = drawnArrows;
 
-        int mx = event.getMouseX(), my = event.getMouseY();
-        boolean onButton = RouteOverlay.drawButton(graphics, mx, my, routeIcon());
-        lastButtonHovered = onButton;
+        MapControls.Hover control = MapControls.draw(view);
+        lastButtonHovered = control != null && control.routeButton();
         lastRouteTooltip = null;
-        if (onButton) {
-            graphics.renderTooltip(mc.font, RouteOverlay.buttonTooltip(), Optional.empty(), mx, my + 16);
+        if (control != null && control.ship() != null) hovered = control.ship();
+        highlighted = hovered == null ? null : hovered.id;
+        if (control != null) {
+            if (!control.tooltip().isEmpty()) graphics.renderTooltip(font, control.tooltip(), Optional.empty(), control.tooltipX(), control.tooltipY());
         } else if (hovered != null) {
-            drawTooltip(graphics, mc.font, hovered, mx, my);
-        } else if (hoveredRoute != null) {
+            drawTooltip(graphics, font, hovered, mx, my);
+        } else if (hoveredRoute != null && !onControls) {
             lastRouteTooltip = hoveredRoute;
-            graphics.renderTooltip(mc.font, RouteOverlay.tooltip(hoveredRoute), Optional.empty(), mx, my);
+            graphics.renderTooltip(font, hoveredRoute.tooltip(), Optional.empty(), mx, my);
         }
     }
+
+    // ---- moving the map ---------------------------------------------------------------------------------------------
+
+    /** The map stays on this ship until the player clicks on the map or closes it. */
+    static void follow(TrackedShip ship) {
+        followed = ship.id;
+        followedX = followedZ = Double.NaN;
+        nextMove = 0;
+    }
+
+    static UUID followed() { return followed; }
+
+    /** The open map as it was drawn last, or null. */
+    static MapView current() {
+        return current != null && current.screen() == Minecraft.getInstance().screen ? current : null;
+    }
+
+    /** Moves the map outside of its own drawing, twice a second at most because it has to load map tiles. */
+    static void tick() {
+        MapView view = current();
+        if (view == null) {
+            current = null;
+            // the map mod may show a menu of its own above the map
+            if (Minecraft.getInstance().screen == null) followed = null;
+            return;
+        }
+        if (followed == null || System.currentTimeMillis() < nextMove) return;
+        for (TrackedShip ship : ShipTracker.INSTANCE.ships()) {
+            if (!ship.id.equals(followed)) continue;
+            if (!ship.marker().dimension().equals(view.dimension())) break;
+            TrackedShip.View place = ship.view(true);
+            if (Math.hypot(place.x() - followedX, place.z() - followedZ) < 1) return;
+            followedX = place.x();
+            followedZ = place.z();
+            nextMove = System.currentTimeMillis() + 500;
+            try {
+                view.mover().centerOn(followedX, followedZ);
+            } catch (ReflectiveOperationException exception) {
+                followed = null;
+                TrueScaleShips.LOGGER.warn("Could not move the map to a ship", exception);
+            }
+            return;
+        }
+        followed = null;
+    }
+
+    // ---- mouse ------------------------------------------------------------------------------------------------------
+
+    /** Same idea as Create's train map button: the map never sees clicks on our buttons and list. */
+    static void onMouseButton(InputEvent.MouseButton.Pre event) {
+        MapView view = current();
+        if (view == null || !TrueScaleShips.active() || event.getButton() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            double x = mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
+            double y = mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
+            boolean press = event.getAction() == GLFW.GLFW_PRESS;
+            if (MapControls.contains(x, y)) {
+                // The end of a drag that began on the map must reach the map, or it would keep dragging.
+                if (!press && !pressedControls) return;
+                pressedControls = press;
+                event.setCanceled(true);
+                if (press) MapControls.click(view, x, y);
+            } else if (press) {
+                pressedControls = false;
+                followed = null;
+            } else if (pressedControls) {
+                pressedControls = false;
+                event.setCanceled(true);
+            }
+        } catch (RuntimeException | LinkageError exception) {
+            TrueScaleShips.disable("map buttons", exception);
+        }
+    }
+
+    static void onMouseScrolled(ScreenEvent.MouseScrolled.Pre event) {
+        if (current() == null || !TrueScaleShips.active()) return;
+        if (MapControls.scroll(event.getMouseX(), event.getMouseY(), event.getScrollDeltaY())) event.setCanceled(true);
+    }
+
+    // ---- settings ---------------------------------------------------------------------------------------------------
 
     static int minPixels() {
         try {
@@ -167,13 +259,7 @@ final class FullscreenRenderer {
         }
     }
 
-    static boolean showOnMinimap() {
-        try {
-            return TrueScaleConfig.SHOW_ON_MINIMAP.get();
-        } catch (IllegalStateException notLoaded) {
-            return true;
-        }
-    }
+    static boolean showOnMinimap() { return TrueScaleConfig.isOn(TrueScaleConfig.SHOW_ON_MINIMAP); }
 
     static TrueScaleConfig.NameMode nameMode() {
         try {
@@ -183,43 +269,34 @@ final class FullscreenRenderer {
         }
     }
 
-    private static ResourceLocation routeIcon() {
-        return ResourceLocation.fromNamespaceAndPath("create_aeronautics_automated_logistics", "textures/gui/blimp.png");
-    }
+    // ---- drawing ----------------------------------------------------------------------------------------------------
 
-    /** Border around the convex outline of one part, outside of the ship so that it never hides a block. */
-    private static void drawOutline(GuiGraphics graphics, TrackedShip.DrawPart part, double mapX, double mapZ, double scale,
-                                    Screen screen, double width, int argb) {
-        double[] hull = part.shape().hull;
-        if (hull.length < 6) return;
-        double[] poly = new double[hull.length];
-        for (int i = 0; i < hull.length; i += 2) {
-            poly[i] = screen.width / 2.0 + (Geo.mapX(part.world(), hull[i], hull[i + 1]) - mapX) * scale;
-            poly[i + 1] = screen.height / 2.0 + (Geo.mapZ(part.world(), hull[i], hull[i + 1]) - mapZ) * scale;
-        }
-        double[] ring = Geo.outerRing(poly, width);
-        Matrix4f matrix = graphics.pose().last().pose();
+    /** Border along the real outline of one part; the part itself covers the inner half. */
+    private static void drawOutline(MapView view, TrackedShip.DrawPart part, double width, int argb) {
+        double[] a = part.world();
+        double ex = width / Math.max(1e-6, Math.hypot(a[2], a[3]) * view.scale()), ey = width / Math.max(1e-6, Math.hypot(a[4], a[5]) * view.scale());
+        List<double[]> quads = part.shape().borderQuads(ex, ey);
+        if (quads.isEmpty()) return;
+        Matrix4f matrix = view.graphics().pose().last().pose();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        int n = poly.length / 2;
-        for (int i = 0; i < n; i++) {
-            int j = (i + 1) % n;
-            buffer.addVertex(matrix, (float) poly[2 * i], (float) poly[2 * i + 1], SHAPE_Z).setColor(argb);
-            buffer.addVertex(matrix, (float) poly[2 * j], (float) poly[2 * j + 1], SHAPE_Z).setColor(argb);
-            buffer.addVertex(matrix, (float) ring[2 * j], (float) ring[2 * j + 1], SHAPE_Z).setColor(argb);
-            buffer.addVertex(matrix, (float) ring[2 * i], (float) ring[2 * i + 1], SHAPE_Z).setColor(argb);
+        for (double[] quad : quads) {
+            for (int i = 0; i < 8; i += 2) {
+                buffer.addVertex(matrix, (float) view.screenX(Geo.mapX(a, quad[i], quad[i + 1])),
+                        (float) view.screenY(Geo.mapZ(a, quad[i], quad[i + 1])), SHAPE_Z).setColor(argb);
+            }
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.enableCull();
     }
 
-    private static void drawPart(GuiGraphics graphics, TrackedShip.DrawPart part, double mapX, double mapZ, double scale, Screen screen) {
+    private static void drawPart(MapView view, TrackedShip.DrawPart part) {
         ShipShape shape = part.shape();
         double[] a = part.world();
-        Matrix4f matrix = graphics.pose().last().pose();
+        Matrix4f matrix = view.graphics().pose().last().pose();
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
         RenderSystem.setShaderTexture(0, shape.texture());
         RenderSystem.setShaderColor(1, 1, 1, 1);
@@ -230,13 +307,36 @@ final class FullscreenRenderer {
         for (int i = 0; i < 4; i++) {
             int u = i == 0 || i == 1 ? 0 : 1;
             int v = i == 1 || i == 2 ? 1 : 0;
-            // Subtract the map centre in double precision, far away from spawn floats would jitter.
-            double wx = Geo.mapX(a, u * shape.width, v * shape.height) - mapX;
-            double wz = Geo.mapZ(a, u * shape.width, v * shape.height) - mapZ;
-            buffer.addVertex(matrix, (float) (screen.width / 2.0 + wx * scale), (float) (screen.height / 2.0 + wz * scale), SHAPE_Z).setUv(u, v);
+            buffer.addVertex(matrix, (float) view.screenX(Geo.mapX(a, u * shape.width, v * shape.height)),
+                    (float) view.screenY(Geo.mapZ(a, u * shape.width, v * shape.height)), SHAPE_Z).setUv(u, v);
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());
         RenderSystem.enableCull();
+    }
+
+    /** Small arrow just outside of the ship's box, pointing where the ship is going. */
+    private static void drawDirection(GuiGraphics graphics, float x, float y, double halfWidth, double halfHeight, double heading) {
+        double dx = Math.cos(heading), dy = Math.sin(heading);
+        double reach = Math.min(Math.abs(dx) < 1e-6 ? 1e9 : halfWidth / Math.abs(dx), Math.abs(dy) < 1e-6 ? 1e9 : halfHeight / Math.abs(dy));
+        double tipX = x + dx * (reach + 8), tipY = y + dy * (reach + 8);
+        graphics.flush();
+        Matrix4f matrix = graphics.pose().last().pose();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.enableBlend();
+        RenderSystem.disableCull();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        arrow(buffer, matrix, tipX + dx * 1.5, tipY + dy * 1.5, dx, dy, 8, 5, SHAPE_Z, 0xFF1A1A1A);
+        arrow(buffer, matrix, tipX, tipY, dx, dy, 5.5, 3.2, SHAPE_Z + 0.1f, 0xFFF4D78A);
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
+        RenderSystem.enableCull();
+    }
+
+    /** One triangle with its tip at (tipX, tipY), pointing along the unit vector (dx, dy). */
+    static void arrow(BufferBuilder buffer, Matrix4f matrix, double tipX, double tipY, double dx, double dy, double length, double half, float z, int argb) {
+        double baseX = tipX - dx * length, baseY = tipY - dy * length;
+        buffer.addVertex(matrix, (float) tipX, (float) tipY, z).setColor(argb);
+        buffer.addVertex(matrix, (float) (baseX - dy * half), (float) (baseY + dx * half), z).setColor(argb);
+        buffer.addVertex(matrix, (float) (baseX + dy * half), (float) (baseY - dx * half), z).setColor(argb);
     }
 
     private static void drawDot(GuiGraphics graphics, float x, float y, double half, int rgb) {
@@ -247,7 +347,7 @@ final class FullscreenRenderer {
         graphics.pose().popPose();
     }
 
-    private static void drawIcon(GuiGraphics graphics, ShipMapMarker marker, float x, float y, int size) {
+    static void drawIcon(GuiGraphics graphics, ShipMapMarker marker, float x, float y, int size) {
         graphics.pose().pushPose();
         graphics.pose().translate(x - size / 2f, y - size / 2f, SHAPE_Z);
         graphics.pose().scale(size / 56f, size / 56f, 1);
@@ -260,10 +360,22 @@ final class FullscreenRenderer {
                 marker.transportMode() == TransportMode.TRAIN ? "textures/gui/train.png" : "textures/gui/blimp.png");
     }
 
-    private static void drawLabel(GuiGraphics graphics, String name, float x, float y, boolean centred) {
+    static float nameScale() { return LogisticsCompat.labelScale() * (float) TrueScaleConfig.get(TrueScaleConfig.NAME_SCALE); }
+
+    /** {left, top, right, bottom} of what drawLabel draws. */
+    static float[] labelBox(Font font, String name, float x, float y, boolean centred) {
+        float scale = nameScale(), half = (font.width(name) / 2f + 2) * scale;
+        float top = centred ? y - font.lineHeight * scale / 2 : y - 2 - font.lineHeight * scale;
+        return new float[] {x - half, top - scale, x + half, top + font.lineHeight * scale};
+    }
+
+    static void drawLabel(GuiGraphics graphics, String name, float x, float y, boolean centred) {
+        drawLabel(graphics, name, x, y, centred, nameScale());
+    }
+
+    static void drawLabel(GuiGraphics graphics, String name, float x, float y, boolean centred, float scale) {
         if (name.isBlank()) return;
         Font font = Minecraft.getInstance().font;
-        float scale = LogisticsCompat.labelScale() * (float) TrueScaleConfig.get(TrueScaleConfig.NAME_SCALE);
         int width = font.width(name);
         graphics.pose().pushPose();
         float top = centred ? y - font.lineHeight * scale / 2 : y - 2 - font.lineHeight * scale;
@@ -279,6 +391,16 @@ final class FullscreenRenderer {
         lastTooltipShip = ship.id;
         lines.add(Component.literal(ship.marker().shipName()).withStyle(ChatFormatting.GOLD));
         if (!ship.marker().state().isBlank()) lines.add(Component.literal(ship.marker().displayState()).withStyle(ChatFormatting.GRAY));
+        double speed = ship.speed();
+        if (speed > 0) {
+            lines.add(Component.translatable("truescale_ships.speed", String.format(Locale.ROOT, "%.1f", speed),
+                    Component.translatable("truescale_ships.compass." + Geo.compass(ship.heading()))).withStyle(ChatFormatting.GRAY));
+        }
+        if (ship.located()) {
+            lines.add(Component.translatable("truescale_ships.altitude", Math.round(ship.altitude())).withStyle(ChatFormatting.GRAY));
+            double distance = ship.distanceToPlayer();
+            if (distance >= 0) lines.add(Component.translatable("truescale_ships.distance", Math.round(distance)).withStyle(ChatFormatting.GRAY));
+        }
         if (ship.snapshot() != null) {
             double[] box = ship.snapshot().bounds();
             long a = Math.round(box[2] - box[0]), b = Math.round(box[3] - box[1]);

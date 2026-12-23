@@ -94,6 +94,7 @@ dependencies {
     compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}") { transitive = false }
     journeyMapMod("maven.modrinth:journeymap:${journeymap_version}")
     compileOnly(journeyMapApi)
+    compileOnly("maven.modrinth:xaeros-minimap:${xaero_minimap_version}") { transitive = false }
 
     if (project.hasProperty('ingame')) {
         // Everything the in-game test needs, as in the Create Exta+ pack.
@@ -104,7 +105,12 @@ dependencies {
         runtimeOnly("maven.modrinth:create-aeronautics-automated-logistics:${aal_version}") { transitive = false }
         runtimeOnly("maven.modrinth:create-aeronautics:${test_aeronautics_version}") { transitive = false }
         runtimeOnly("maven.modrinth:sable:${test_sable_version}") { transitive = false }
-        runtimeOnly("maven.modrinth:journeymap:${journeymap_version}") { transitive = false }
+        if (providers.gradleProperty('map').getOrElse('journeymap') == 'xaero') {
+            runtimeOnly("maven.modrinth:xaeros-minimap:${xaero_minimap_version}") { transitive = false }
+            runtimeOnly("maven.modrinth:xaeros-world-map:${xaero_world_map_version}") { transitive = false }
+        } else {
+            runtimeOnly("maven.modrinth:journeymap:${journeymap_version}") { transitive = false }
+        }
     }
 
     testImplementation(platform('org.junit:junit-bom:5.11.3'))
@@ -162,7 +168,7 @@ publishMods {
         def m = text =~ /(?s)## \[?${java.util.regex.Pattern.quote(project.version.toString())}\]?[^\n]*\n(.*?)(?=\n## |\z)/
         m.find() ? m.group(1).trim() : "See CHANGELOG.md"
     }
-    type = BETA
+    type = STABLE
     modLoaders.add('neoforge')
     dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrNull() == null ||
             (providers.gradleProperty('curseforge_project_id').getOrElse('0') in ['', '0'])
@@ -174,6 +180,7 @@ publishMods {
         javaVersions.add(JavaVersion.VERSION_21)
         clientRequired = true
         serverRequired = false
-        requires('create-aeronautics-automated-logistics', 'journeymap')
+        requires('create-aeronautics-automated-logistics', 'sable')
+        optional('journeymap', 'xaeros-world-map', 'xaeros-minimap')
     }
 }

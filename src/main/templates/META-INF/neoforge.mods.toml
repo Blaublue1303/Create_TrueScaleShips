@@ -12,7 +12,7 @@ credits="Made with AI assistance. Draws the vehicles of Create Aeronautics: Auto
 # Client only: servers do not need it, and a server without it does not matter for joining.
 displayTest="IGNORE_ALL_VERSION"
 description='''
-Shows the vehicles of Create Aeronautics: Automated Logistics on JourneyMap in their real size, shape and rotation, like Create's trains, instead of a fixed-size icon.
+Shows the vehicles of Create Aeronautics: Automated Logistics on JourneyMap or Xaero's maps in their real size, shape and rotation, like Create's trains, instead of a fixed-size icon.
 
 Client only. Made with AI assistance.
 '''
@@ -48,9 +48,24 @@ config="truescale_ships.mixins.json"
     ordering="AFTER"
     side="CLIENT"
 
+# One of these map mods is needed to see anything; NeoForge cannot express "at least one of them".
 [[dependencies.${mod_id}]]
     modId="journeymap"
-    type="required"
+    type="optional"
     versionRange="${journeymap_version_range}"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="xaeroworldmap"
+    type="optional"
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="xaerominimap"
+    type="optional"
+    versionRange="[0,)"
     ordering="AFTER"
     side="CLIENT"

@@ -17,10 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import journeymap.api.v2.client.fullscreen.IFullscreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.client.tutorial.TutorialSteps;
@@ -31,6 +31,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -42,10 +43,12 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.sprocketgames.create_aeronautics_automated_logistics.block.entity.ShipTransponderBlockEntity;
 import net.sprocketgames.create_aeronautics_automated_logistics.client.map.ShipMapClientState;
 import net.sprocketgames.create_aeronautics_automated_logistics.map.ShipMapMarker;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
@@ -56,8 +59,8 @@ import org.lwjgl.glfw.GLFWMouseButtonCallback;
 /**
  * In-game self test, only with -Dtruescale_ships.selftest=true (CI job "in-game test"). Creates a flat world, builds an
  * 11x5 ship with a transponder, turns it into a Sable ship and checks the whole way: marker from Automated Logistics,
- * scan, size, rotation, minimap outlines, fullscreen map (pixels and tooltip), hidden icons, and the remembered shape
- * once the ship is out of range. Results go to the log and to truescale-selftest.txt in the game directory.
+ * scan, size, rotation, minimap, fullscreen map (pixels and tooltip), hidden icons, routes, buttons, the ship list, and
+ * the remembered shape once the ship is out of range. Runs with JourneyMap or, without it, with Xaero's maps. Results go to the log and to truescale-selftest.txt in the game directory.
  */
 public final class SelfTest {
     private static final String PROPERTY = "truescale_ships.selftest";
@@ -65,7 +68,7 @@ public final class SelfTest {
     private static final String SHIP_NAME = "Selftest Airship";
     private static final int PHASE_TIMEOUT = 20 * 90;
 
-    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, ROUTE_OFF, ROUTE_ON, FAR_AWAY, DONE }
+    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, STATION_HOVER, ROUTE_OFF, ROUTE_ON, LIST_OPEN, LIST_CLICK, FOLLOW, FAR_AWAY, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -109,12 +112,14 @@ public final class SelfTest {
             case WAIT_TITLE -> {
                 boolean menu = mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen;
                 if (menu && mc.getOverlay() == null && ticks > 20) {
-                    pass("client started with Automated Logistics, Sable and JourneyMap");
+                    pass("client started with Automated Logistics, Sable and " + (MapMods.JOURNEYMAP ? "JourneyMap" : "Xaero's maps"));
                     createWorld(mc);
                     next(Phase.LOADING_WORLD);
                 }
             }
             case LOADING_WORLD -> {
+                // map mods may greet a new player with a screen of their own
+                if (mc.player != null && mc.screen != null && ticks > 200 && ticks % 40 == 0) mc.setScreen(null);
                 if (mc.player != null && mc.screen == null && mc.getSingleplayerServer() != null && mc.player.onGround() && ticks > 60) {
                     buildShip(mc.getSingleplayerServer(), mc.player.getUUID());
                     next(Phase.WAIT_MARKER);
@@ -140,9 +145,19 @@ public final class SelfTest {
                         "scanned shape has the true size " + LENGTH + " x " + WIDTH + " (got " + fmt(a) + " x " + fmt(b) + ")");
                 TrackedShip.View view = ship.view(false);
                 check(view.parts().size() == 1, "one part drawn (got " + view.parts().size() + ")");
-                check(MinimapOverlays.shownOverlays() > 0 && !MinimapOverlays.failed(), "minimap outline shown (" + MinimapOverlays.shownOverlays() + " overlays)");
-                check(TrueScaleShips.hiddenMinimapRefreshes > 0, "minimap icons of Automated Logistics hidden (" + TrueScaleShips.hiddenMinimapRefreshes + " refreshes)");
-                check(logisticsMinimapIcons() == 0, "Automated Logistics shows no minimap icon of its own (" + logisticsMinimapIcons() + ")");
+                List<double[]> outlines = ship.snapshot().parts().get(0).shape().outlines();
+                check(outlines.size() == 1 && outlines.get(0).length / 2 == 8, "outline follows the notch at the stern ("
+                        + outlines.size() + " outline(s), " + outlines.get(0).length / 2 + " corners)");
+                if (MapMods.JOURNEYMAP) {
+                    check(MinimapOverlays.shownOverlays() > 0 && !MinimapOverlays.failed(), "minimap outline shown (" + MinimapOverlays.shownOverlays() + " overlays)");
+                    check(TrueScaleShips.hiddenMinimapRefreshes > 0, "minimap icons of Automated Logistics hidden (" + TrueScaleShips.hiddenMinimapRefreshes + " refreshes)");
+                    check(logisticsMinimapIcons() == 0, "Automated Logistics shows no minimap icon of its own (" + logisticsMinimapIcons() + ")");
+                } else {
+                    check(XaeroMinimapShips.draws() && XaeroMinimapShips.drawnParts > 0, "ship drawn on Xaero's Minimap (" + XaeroMinimapShips.drawnParts + " times)");
+                    if (logisticsSupportsXaero()) {
+                        check(TrueScaleShips.hiddenXaeroMinimapIcons > 0, "minimap icons of Automated Logistics hidden (" + TrueScaleShips.hiddenXaeroMinimapIcons + " times)");
+                    }
+                }
                 screenshot(mc, "truescale-world.png");
                 rotateShip(mc.getSingleplayerServer(), 30);
                 next(Phase.ROTATE);
@@ -162,29 +177,32 @@ public final class SelfTest {
                 double diff = Math.toDegrees(Math.abs(Geo.wrap(drawnYaw - serverYaw)));
                 check(diff < 1.0, "drawn rotation follows the ship (server " + fmt(Math.toDegrees(serverYaw)) + "°, map " + fmt(Math.toDegrees(drawnYaw)) + "°)");
                 check(Math.abs(Math.abs(Math.toDegrees(serverYaw)) - 30) < 5, "ship really turned by 30° (" + fmt(Math.toDegrees(serverYaw)) + "°)");
-                openFullscreen();
+                screenshot(mc, "truescale-world-turned.png");
+                openFullscreen(mc);
                 next(Phase.FULLSCREEN);
             }
             case FULLSCREEN -> {
                 // the first time, JourneyMap shows its "about / what's new" screen instead of the map
-                if (!(mc.screen instanceof IFullscreen)) {
+                if (FullscreenRenderer.current() == null) {
                     if (ticks % 40 == 20) {
                         TrueScaleShips.LOGGER.info("[selftest] closing {} and opening the map again", mc.screen == null ? "none" : mc.screen.getClass().getName());
                         mc.setScreen(null);
-                        openFullscreen();
+                        openFullscreen(mc);
                     }
                     if (ticks < 400) return;
                 }
                 // zoom in a few steps (JourneyMap's "=" key), so that the screenshots show the ship clearly
-                if (fullscreenTicks == 20 || fullscreenTicks == 30 || fullscreenTicks == 40) pressKey(mc, GLFW.GLFW_KEY_EQUAL);
+                if (MapMods.JOURNEYMAP) if (fullscreenTicks == 20 || fullscreenTicks == 30 || fullscreenTicks == 40) pressKey(mc, GLFW.GLFW_KEY_EQUAL);
                 if (fullscreenTicks++ < 60) return;
-                check(mc.screen instanceof IFullscreen, "JourneyMap fullscreen map open (" + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()) + ")");
+                check(FullscreenRenderer.current() != null, "fullscreen map open (" + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()) + ")");
                 check(FullscreenRenderer.lastDrawnParts >= 1, "ship drawn on the fullscreen map (" + FullscreenRenderer.lastDrawnParts + " parts)");
-                check(TrueScaleShips.hiddenFullscreenFrames > 0, "fullscreen icons of Automated Logistics hidden (" + TrueScaleShips.hiddenFullscreenFrames + " frames)");
-                IFullscreen fullscreen = (IFullscreen) mc.screen;
-                checkPixels(mc, fullscreen);
+                if (MapMods.JOURNEYMAP || logisticsSupportsXaero()) {
+                    int hidden = MapMods.JOURNEYMAP ? TrueScaleShips.hiddenFullscreenFrames : TrueScaleShips.hiddenXaeroFrames;
+                    check(hidden > 0, "fullscreen icons of Automated Logistics hidden (" + hidden + " frames)");
+                }
+                checkPixels(mc);
                 screenshot(mc, "truescale-fullscreen.png");
-                double[] screen = toScreen(mc, fullscreen, ship().view(true).x(), ship().view(true).z());
+                double[] screen = toScreen(ship().view(true).x(), ship().view(true).z());
                 moveMouse(mc, screen[0], screen[1]);
                 next(Phase.HOVER);
             }
@@ -192,14 +210,13 @@ public final class SelfTest {
                 if (ticks < 20) return;
                 check(transponderId.equals(FullscreenRenderer.lastTooltipShip), "tooltip when hovering the ship");
                 screenshot(mc, "truescale-fullscreen-tooltip.png");
-                check(mc.screen instanceof IFullscreen, "map still open");
-                IFullscreen fullscreen = (IFullscreen) mc.screen;
+                check(FullscreenRenderer.current() != null, "map still open");
                 TrackedShip.View view = ship().view(true);
                 // a test route from the ship 40 blocks east and 25 south, with a bend
                 double sx = view.x(), sz = view.z();
-                RouteOverlay.testRoutes = List.of(new RouteOverlay.Route(SHIP_NAME, "Selftest Dock", "Selftest Harbour",
+                RouteOverlay.testRoutes = List.of(new RouteOverlay.Route(transponderId, SHIP_NAME, "Selftest Dock", "Selftest Harbour",
                         mc.level.dimension(), new double[] {sx + 8, sz, sx + 30, sz, sx + 40, sz + 25}));
-                double[] bend = toScreen(mc, fullscreen, sx + 35, sz + 12.5);
+                double[] bend = toScreen(sx + 35, sz + 12.5);
                 moveMouse(mc, bend[0], bend[1]);
                 next(Phase.ROUTE_HOVER);
             }
@@ -210,7 +227,17 @@ public final class SelfTest {
                 screenshot(mc, "truescale-route.png");
                 // the real routes of Automated Logistics are readable (none recorded in the test world)
                 check(RouteOverlay.logisticsReadable(), "routes of Automated Logistics readable");
-                moveMouse(mc, 3 + 10, 30 + 7);
+                check(RouteOverlay.lastStationNames == 2, "names of both stations shown (" + RouteOverlay.lastStationNames + ")");
+                TrackedShip.View view = ship().view(true);
+                double[] harbour = toScreen(view.x() + 40, view.z() + 25);
+                moveMouse(mc, harbour[0], harbour[1]);
+                next(Phase.STATION_HOVER);
+            }
+            case STATION_HOVER -> {
+                if (ticks < 20) return;
+                RouteOverlay.Hover hover = FullscreenRenderer.lastRouteTooltip;
+                check(hover != null && hover.station() != null && hover.station().name().equals("Selftest Harbour"), "tooltip when hovering a station");
+                moveMouse(mc, MapControls.routeButtonAt());
                 next(Phase.ROUTE_OFF);
             }
             case ROUTE_OFF -> {
@@ -220,7 +247,7 @@ public final class SelfTest {
                 }
                 if (ticks < 30) return;
                 check(!TrueScaleConfig.SHOW_ROUTES.get() && RouteOverlay.lastDrawnRoutes == 0, "button switches the routes off");
-                check(mc.screen instanceof IFullscreen, "map stays open after the click");
+                check(FullscreenRenderer.current() != null, "map stays open after the click");
                 screenshot(mc, "truescale-route-off.png");
                 click(mc);
                 next(Phase.ROUTE_ON);
@@ -228,6 +255,40 @@ public final class SelfTest {
             case ROUTE_ON -> {
                 if (ticks < 20) return;
                 check(TrueScaleConfig.SHOW_ROUTES.get() && RouteOverlay.lastDrawnRoutes >= 1, "button switches the routes on again");
+                check(TrueScaleShips.active(), "no error switched the mod off");
+                moveMouse(mc, MapControls.listButtonAt());
+                next(Phase.LIST_OPEN);
+            }
+            case LIST_OPEN -> {
+                if (ticks == 10) click(mc);
+                if (ticks < 30) return;
+                int[] row = MapControls.rowAt(ship());
+                check(row != null, "ship is in the list");
+                if (row == null) throw new IllegalStateException("no row for the ship");
+                // look somewhere else first, so that following has something to do
+                TrackedShip.View view = ship().view(true);
+                FullscreenRenderer.current().mover().centerOn(view.x() + 90, view.z() - 70);
+                moveMouse(mc, row);
+                next(Phase.LIST_CLICK);
+            }
+            case LIST_CLICK -> {
+                if (ticks < 30) return;
+                MapView map = FullscreenRenderer.current();
+                TrackedShip.View view = ship().view(true);
+                check(Math.hypot(map.centerX() - view.x(), map.centerZ() - view.z()) > 50, "map moved away from the ship");
+                screenshot(mc, "truescale-list.png");
+                click(mc);
+                next(Phase.FOLLOW);
+            }
+            case FOLLOW -> {
+                if (ticks < 60) return;
+                MapView map = FullscreenRenderer.current();
+                check(map != null, "map stays open after the click on the list");
+                TrackedShip.View view = ship().view(true);
+                double distance = Math.hypot(map.centerX() - view.x(), map.centerZ() - view.z());
+                check(distance < 3, "click in the list moves the map to the ship (" + fmt(distance) + " blocks off)");
+                check(ship().id.equals(FullscreenRenderer.followed()), "map follows the ship");
+                screenshot(mc, "truescale-list-follow.png");
                 check(TrueScaleShips.active(), "no error switched the mod off");
                 RouteOverlay.testRoutes = List.of();
                 mc.setScreen(null);
@@ -254,7 +315,7 @@ public final class SelfTest {
 
     // ---- server side -------------------------------------------------------------------------------------------------
 
-    /** 11 x 5 oak deck, red wool at the bow (east), transponder in the middle; then it becomes a Sable ship. */
+    /** 11 x 5 oak deck with a notch at the stern, red wool at the bow (east), transponder in the middle; then it becomes a Sable ship. */
     private static void buildShip(IntegratedServer server, UUID playerId) {
         server.execute(() -> {
             try {
@@ -264,6 +325,7 @@ public final class SelfTest {
                 List<BlockPos> blocks = new ArrayList<>();
                 for (int x = 0; x < LENGTH; x++) {
                     for (int z = 0; z < WIDTH; z++) {
+                        if (x < 3 && z == WIDTH / 2) continue;
                         BlockPos pos = origin.offset(x, 0, z);
                         level.setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
                         blocks.add(pos);
@@ -372,23 +434,34 @@ public final class SelfTest {
         return ((Map<?, ?>) overlays.get(instance)).size();
     }
 
-    private static void openFullscreen() throws ReflectiveOperationException {
-        Class<?> manager = Class.forName("journeymap.client.ui.UIManager");
-        Object instance = manager.getField("INSTANCE").get(null);
-        Method open = manager.getMethod("getOrOpenFullscreenMap");
-        open.invoke(instance);
+    private static boolean logisticsSupportsXaero() {
+        return ModList.get().getModContainerById("create_aeronautics_automated_logistics").orElseThrow().getModInfo().getVersion()
+                .compareTo(new DefaultArtifactVersion("0.7.0")) >= 0;
     }
 
-    private static double[] toScreen(Minecraft mc, IFullscreen fullscreen, double x, double z) {
-        double scale = fullscreen.getUiState().blockSize / ((double) mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth());
-        return new double[] {
-                fullscreen.getScreen().width / 2.0 + (x - fullscreen.getCenterBlockX(true)) * scale,
-                fullscreen.getScreen().height / 2.0 + (z - fullscreen.getCenterBlockZ(true)) * scale,
-                scale};
+    private static void openFullscreen(Minecraft mc) throws ReflectiveOperationException {
+        if (MapMods.JOURNEYMAP) {
+            Class<?> manager = Class.forName("journeymap.client.ui.UIManager");
+            Object instance = manager.getField("INSTANCE").get(null);
+            Method open = manager.getMethod("getOrOpenFullscreenMap");
+            open.invoke(instance);
+            return;
+        }
+        // the same call as in Xaero's own key handler
+        Object session = Class.forName("xaero.map.WorldMapSession").getMethod("getCurrentSession").invoke(null);
+        Object processor = session.getClass().getMethod("getMapProcessor").invoke(session);
+        mc.setScreen((Screen) Class.forName(XaeroWorldMap.SCREEN)
+                .getConstructor(Screen.class, Screen.class, Class.forName("xaero.map.MapProcessor"), Entity.class)
+                .newInstance(null, null, processor, mc.getCameraEntity()));
+    }
+
+    private static double[] toScreen(double x, double z) {
+        MapView view = FullscreenRenderer.current();
+        return new double[] {view.screenX(x), view.screenY(z)};
     }
 
     /** The deck must really be on screen: most block centres of the ship show the colour of oak planks. */
-    private static void checkPixels(Minecraft mc, IFullscreen fullscreen) {
+    private static void checkPixels(Minecraft mc) {
         double k = TrueScaleConfig.get(TrueScaleConfig.SIZE_SCALE);
         TrackedShip.View drawn = ship().view(true).enlarged(k);
         double[] real = ship().view(true).parts().get(0).world(), big = drawn.parts().get(0).world();
@@ -404,13 +477,17 @@ public final class SelfTest {
             for (int v = 0; v < shape.height; v++) {
                 for (int u = 0; u < shape.width; u++) {
                     if (shape.pixels[v * shape.width + u] == 0) continue;
-                    double[] s = toScreen(mc, fullscreen, Geo.mapX(part.world(), u + 0.5, v + 0.5), Geo.mapZ(part.world(), u + 0.5, v + 0.5));
+                    double[] s = toScreen(Geo.mapX(part.world(), u + 0.5, v + 0.5), Geo.mapZ(part.world(), u + 0.5, v + 0.5));
                     int px = (int) (s[0] * guiScale), py = (int) (s[1] * guiScale);
                     if (px < 0 || py < 0 || px >= image.getWidth() || py >= image.getHeight()) continue;
                     samples++;
                     if (isWood(image.getPixelRGBA(px, py))) wood++;
                 }
             }
+        }
+        double[] notch = toScreen(Geo.mapX(part.world(), 1, 2.5), Geo.mapZ(part.world(), 1, 2.5));
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            check(!isWood(image.getPixelRGBA((int) (notch[0] * guiScale), (int) (notch[1] * guiScale))), "no deck drawn in the notch at the stern");
         }
         check(samples > 0 && wood * 10 >= samples * 6, "fullscreen pixels under the ship show the oak deck (" + wood + " of " + samples + ")");
     }
@@ -444,6 +521,8 @@ public final class SelfTest {
         GLFW.glfwSetCursorPosCallback(window, callback);
         if (callback != null) callback.invoke(window, guiX * mc.getWindow().getGuiScale(), guiY * mc.getWindow().getGuiScale());
     }
+
+    private static void moveMouse(Minecraft mc, int[] at) { moveMouse(mc, at[0], at[1]); }
 
     /** Presses and releases a key through Minecraft's own key callback. */
     private static void pressKey(Minecraft mc, int key) {

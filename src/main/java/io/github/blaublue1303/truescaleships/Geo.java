@@ -62,15 +62,62 @@ public final class Geo {
         return r;
     }
 
+    /** The image point {u, v} that the affine puts at (x, z), or null if the image is squashed to a line. */
+    public static double[] unmap(double[] a, double x, double z) {
+        double det = a[2] * a[5] - a[4] * a[3];
+        if (Math.abs(det) < 1e-9) return null;
+        double dx = x - a[0], dz = z - a[1];
+        return new double[] {(dx * a[5] - dz * a[4]) / det, (dz * a[2] - dx * a[3]) / det};
+    }
+
     /** True if the world point is on the w*h image drawn with the affine. */
     public static boolean contains(double[] a, double w, double h, double x, double z) {
-        double det = a[2] * a[5] - a[4] * a[3];
-        if (Math.abs(det) < 1e-9) return false;
-        double dx = x - a[0], dz = z - a[1];
-        double u = (dx * a[5] - dz * a[4]) / det;
-        double v = (dz * a[2] - dx * a[3]) / det;
-        return u >= 0 && v >= 0 && u <= w && v <= h;
+        double[] uv = unmap(a, x, z);
+        return uv != null && uv[0] >= 0 && uv[1] >= 0 && uv[0] <= w && uv[1] <= h;
     }
+
+    /** Outline of a minimap as a convex polygon: a rectangle, or 32 corners for a round one. */
+    public static double[] window(double cx, double cy, double halfWidth, double halfHeight, boolean circle) {
+        if (!circle) {
+            return new double[] {cx - halfWidth, cy - halfHeight, cx + halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight,
+                    cx - halfWidth, cy + halfHeight};
+        }
+        double[] out = new double[64];
+        for (int i = 0; i < 32; i++) {
+            out[2 * i] = cx + halfWidth * Math.cos(i * Math.PI / 16);
+            out[2 * i + 1] = cy + halfWidth * Math.sin(i * Math.PI / 16);
+        }
+        return out;
+    }
+
+    /** The part of a convex polygon inside a convex window whose corners run clockwise on screen (see window()). */
+    public static double[] clip(double[] poly, double[] window) {
+        double[] current = poly;
+        for (int e = 0; e < window.length && current.length > 0; e += 2) {
+            double ax = window[e], ay = window[e + 1], bx = window[(e + 2) % window.length], by = window[(e + 3) % window.length];
+            double[] next = new double[current.length * 2 + 4];
+            int n = 0;
+            for (int i = 0; i < current.length; i += 2) {
+                double px = current[i], py = current[i + 1];
+                double qx = current[(i + 2) % current.length], qy = current[(i + 3) % current.length];
+                double p = (bx - ax) * (py - ay) - (by - ay) * (px - ax), q = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
+                if (p >= 0) {
+                    next[n++] = px;
+                    next[n++] = py;
+                }
+                if (p >= 0 != q >= 0) {
+                    double t = p / (p - q);
+                    next[n++] = px + (qx - px) * t;
+                    next[n++] = py + (qy - py) * t;
+                }
+            }
+            current = java.util.Arrays.copyOf(next, n);
+        }
+        return current;
+    }
+
+    /** Compass direction of a map angle (0 = east, 90 degrees = south): 0 = north, 1 = north-east, ... 7 = north-west. */
+    public static int compass(double angle) { return Math.floorMod((int) Math.round(angle / (Math.PI / 4)) + 2, 8); }
 
     /** Convex hull, flat {x0, z0, x1, z1, ...}. */
     public static double[] hull(List<double[]> input) {
@@ -145,42 +192,6 @@ public final class Geo {
     /** The same affine, enlarged by factor k around the world point (cx, cz). */
     public static double[] scaleAbout(double[] a, double cx, double cz, double k) {
         return new double[] {cx + (a[0] - cx) * k, cz + (a[1] - cz) * k, a[2] * k, a[3] * k, a[4] * k, a[5] * k};
-    }
-
-    /**
-     * Outer edge of a border of the given width around a convex polygon {x0, y0, x1, y1, ...}: one point per corner,
-     * pushed outwards along the corner's bisector (mitre, at most 3 widths long). Works for both winding orders.
-     */
-    public static double[] outerRing(double[] poly, double width) {
-        int n = poly.length / 2;
-        double[] out = new double[poly.length];
-        double area = 0;
-        for (int i = 0; i < n; i++) {
-            int j = (i + 1) % n;
-            area += poly[2 * i] * poly[2 * j + 1] - poly[2 * j] * poly[2 * i + 1];
-        }
-        double side = area >= 0 ? 1 : -1;
-        for (int i = 0; i < n; i++) {
-            int prev = (i + n - 1) % n, next = (i + 1) % n;
-            double[] n1 = outward(poly, prev, i, side), n2 = outward(poly, i, next, side);
-            double mx = n1[0] + n2[0], my = n1[1] + n2[1];
-            double dot = 1 + n1[0] * n2[0] + n1[1] * n2[1];
-            double f = dot < 1e-6 ? 0 : Math.min(2 / dot, 9);
-            // |m| * f / 2 is the mitre length in widths; clamp it to 3
-            double len = Math.hypot(mx, my) * f / 2;
-            if (len > 3) f *= 3 / len;
-            out[2 * i] = poly[2 * i] + mx * f / 2 * width;
-            out[2 * i + 1] = poly[2 * i + 1] + my * f / 2 * width;
-        }
-        return out;
-    }
-
-    /** Unit normal of edge a->b pointing away from the polygon interior (side = sign of the polygon's area). */
-    private static double[] outward(double[] poly, int a, int b, double side) {
-        double dx = poly[2 * b] - poly[2 * a], dy = poly[2 * b + 1] - poly[2 * a + 1];
-        double len = Math.hypot(dx, dy);
-        if (len < 1e-12) return new double[] {0, 0};
-        return new double[] {dy / len * side, -dx / len * side};
     }
 
     /** Distance from (px, py) to the segment (ax, ay)-(bx, by). */

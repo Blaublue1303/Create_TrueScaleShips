@@ -44,8 +44,10 @@ public final class ShipTracker {
 
     public Collection<TrackedShip> ships() { return ships.values(); }
 
-    /** The switch in the config of Automated Logistics still decides whether ships are shown in JourneyMap. */
-    public static boolean enabled() { return LogisticsCompat.journeyMapEnabled(); }
+    /** The switches in the config of Automated Logistics still decide on which maps ships are shown. */
+    public static boolean enabled() {
+        return MapMods.JOURNEYMAP && LogisticsCompat.journeyMapEnabled() || MapMods.XAERO && LogisticsCompat.xaeroEnabled();
+    }
 
     public void tick() {
         ClientLevel level = Minecraft.getInstance().level;
@@ -57,7 +59,7 @@ public final class ShipTracker {
         if (level == null) {
             ships.clear();
             lastMarkers = List.of();
-            MinimapOverlays.update(ships.values());
+            updateMinimap();
             return;
         }
         ticks++;
@@ -72,8 +74,12 @@ public final class ShipTracker {
             ship.tickLive();
             if (ticks % 20 == 10) ship.refreshSnapshot();
         }
-        if (ticks % 4 == 0) MinimapOverlays.update(ships.values());
+        if (ticks % 4 == 0) updateMinimap();
         if (ticks % 200 == 0) ShipShape.releaseUnused(30_000);
+    }
+
+    private void updateMinimap() {
+        if (MapMods.JOURNEYMAP) MinimapOverlays.update(LogisticsCompat.journeyMapEnabled() ? ships.values() : List.of());
     }
 
     private void updateMarkers(ClientLevel level, List<ShipMapMarker> markers) {

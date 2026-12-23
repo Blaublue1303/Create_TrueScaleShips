@@ -5,7 +5,9 @@ import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.sprocketgames.create_aeronautics_automated_logistics.map.ShipMapMarker;
 
@@ -29,6 +31,9 @@ public final class TrackedShip {
 
     private record Live(ClientSubLevel main, BlockPos transponder, List<ClientSubLevel> parts) {}
 
+    /** Sable keeps the blocks of ships about 20 million blocks away from spawn. */
+    private static final double STORAGE = 1.5e7;
+
     public final UUID id;
     private final ShapeScanner scanner;
     private ShipMapMarker marker;
@@ -45,6 +50,7 @@ public final class TrackedShip {
     private double interval = 500;
     /** Averaged direction (doubled angle) between the ship's own x axis and its direction of travel. */
     private double axisCos, axisSin;
+    private final Motion motion = new Motion();
 
     TrackedShip(ShipMapMarker marker, ShapeScanner scanner) {
         this.id = marker.transponderId();
@@ -74,11 +80,40 @@ public final class TrackedShip {
 
     public Snapshot snapshot() { return snapshot; }
 
+    /** Blocks per second over the ground, 0 while standing. */
+    double speed() { return motion.speed(); }
+
+    /** Map angle of the direction of travel, only meaningful while speed() is not 0. */
+    double heading() { return motion.heading(); }
+
+    double altitude() {
+        return isLive() ? live.main.logicalPose().transformPosition(Vec3.atCenterOf(live.transponder)).y : marker.position().y;
+    }
+
+    /** False for a ship that was never seen by this client and is reported inside Sable's ship storage. */
+    boolean located() { return isLive() || Math.abs(marker.position().x) < STORAGE && Math.abs(marker.position().z) < STORAGE; }
+
+    /** Blocks over the ground from the player to the ship, or -1 in another dimension. */
+    double distanceToPlayer() {
+        Player player = Minecraft.getInstance().player;
+        if (player == null || !located() || !marker.dimension().equals(player.level().dimension())) return -1;
+        View place = view(false);
+        return Math.hypot(place.x() - player.getX(), place.z() - player.getZ());
+    }
+
+    int averageRgb() { return snapshot == null ? 0x888888 : snapshot.parts().get(0).shape().averageRgb; }
+
     void updateMarker(ShipMapMarker next) {
         long now = System.currentTimeMillis();
         boolean moved = !next.position().equals(marker.position()) || !next.dimension().equals(marker.dimension());
         boolean sameDimension = next.dimension().equals(marker.dimension());
         marker = next;
+        if (!sameDimension) motion.reset();
+        // The position of an idle ship is only updated now and then, a speed from it would be nonsense.
+        if (live == null) {
+            if (next.state().equals("IDLE")) motion.reset();
+            else motion.sample(next.position().x, next.position().z, now);
+        }
         if (!moved && now - updated < interval) return;
         double t = progress(now);
         double x = fromX + (toX - fromX) * t, z = fromZ + (toZ - fromZ) * t;
@@ -119,6 +154,7 @@ public final class TrackedShip {
     }
 
     void setLive(ClientSubLevel main, BlockPos transponder, List<ClientSubLevel> parts) {
+        if (live == null) motion.reset();
         live = new Live(main, transponder, parts);
         parts.forEach(scanner::request);
     }
@@ -126,6 +162,7 @@ public final class TrackedShip {
     void clearLive() {
         if (live == null) return;
         live = null;
+        motion.reset();
         save();
     }
 
@@ -144,6 +181,7 @@ public final class TrackedShip {
         double dx = pose.position().x() - live.main.lastPose().position().x();
         double dz = pose.position().z() - live.main.lastPose().position().z();
         double speed = Math.hypot(dx, dz);
+        motion.sample(pose.position().x(), pose.position().z(), System.currentTimeMillis());
         if (speed > 0.05 && speed < 20) {
             double doubled = 2 * (toYaw - Math.atan2(dz, dx));
             double weight = Math.min(1, speed) * 0.02;

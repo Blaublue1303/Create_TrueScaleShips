@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0] - 2026-12-23
+
+- **Xaero's World Map and Xaero's Minimap** are supported: ships in their real size, shape and rotation, on both maps. JourneyMap is no longer required, use whichever map you like.
+- **Real outline:** the border and the minimap shape follow the ship exactly, with all gaps and notches, instead of a rough hull around it.
+- **Ship list:** a new button on the map opens a list of all your ships with their distance. Click a ship to move the map there and follow it.
+- **Tooltip** shows speed, direction, height and distance to you.
+- **Arrow** next to moving ships shows where they are going.
+- **Routes:** every ship has its own route colour (or one colour for all, `routeColors = SINGLE`), small arrows show the direction, stations have their names, and hovering a ship highlights its routes. Route tooltips show the length.
+- Ships in other dimensions are shown when the map shows that dimension.
+- New languages.
+
 ## [1.4.0] - 2026-12-21
 
 - New setting `routeOpacity`: route lines can be see-through.

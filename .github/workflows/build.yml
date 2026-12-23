@@ -23,15 +23,16 @@ jobs:
         run: for f in build/libs/*.jar; do echo "BEGIN-FILE $(basename $f)"; base64 -w 0 "$f"; echo; echo "END-FILE"; done
 
   # The same jar must work with the oldest and newest supported versions. Modrinth version ids:
-  # Automated Logistics b9UZAqAR = 0.6.0, ESwTkggq = 0.7.0; JourneyMap edtgHsxe = 6.0.0, qolm27Hq = 6.0.11.
+  # Automated Logistics b9UZAqAR = 0.6.0, ESwTkggq = 0.7.0; JourneyMap edtgHsxe = 6.0.0,
+  # qolm27Hq = 6.0.11; Xaero's Minimap BaRqMqWN = 26.3.0, irjR7dHk = 26.6.0.
   compatibility:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: oldest, aal: b9UZAqAR, sable: 2.0.0, journeymap: edtgHsxe }
-          - { name: newest, aal: ESwTkggq, sable: 2.0.6, journeymap: qolm27Hq }
+          - { name: oldest, aal: b9UZAqAR, sable: 2.0.0, journeymap: edtgHsxe, xaero: BaRqMqWN }
+          - { name: newest, aal: ESwTkggq, sable: 2.0.7, journeymap: qolm27Hq, xaero: irjR7dHk }
     name: compile (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +41,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew compileJava test -Paal_version=${{ matrix.aal }} -Psable_version=${{ matrix.sable }} -Pjourneymap_version=${{ matrix.journeymap }}
+      - run: ./gradlew compileJava test -Paal_version=${{ matrix.aal }} -Psable_version=${{ matrix.sable }} -Pjourneymap_version=${{ matrix.journeymap }} -Pxaero_minimap_version=${{ matrix.xaero }}
 
   # Starts the real game with the mods of both packs, builds a ship and checks the map. See SelfTest.java.
   in-game:
@@ -53,6 +54,9 @@ jobs:
           - { name: 'Create Exta+ (AAL 0.6.2)', aal: EgPi4wq9, journeymap: CtFE7hwT, aeronautics: 44pLdPGg, sable: U678xqle }
           # Create Exta+ Testing: Automated Logistics 0.7.0, JourneyMap 6.0.11, Aeronautics 1.3.3, Sable 2.0.6
           - { name: 'Create Exta+ Testing (AAL 0.7.0)', aal: ESwTkggq, journeymap: qolm27Hq, aeronautics: demX2roU, sable: fg9dTRz9 }
+          # The same without JourneyMap, with Xaero's maps; Automated Logistics 0.6.2 has no Xaero support of its own.
+          - { name: 'Xaero (AAL 0.6.2)', map: xaero, aal: EgPi4wq9, journeymap: CtFE7hwT, aeronautics: 44pLdPGg, sable: U678xqle }
+          - { name: 'Xaero (AAL 0.7.0, Sable 2.0.7)', map: xaero, aal: ESwTkggq, journeymap: qolm27Hq, aeronautics: demX2roU, sable: vmXpTRHT }
     name: in-game test, ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +72,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
         run: >
-          xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientTest -Pingame
+          xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientTest -Pingame -Pmap=${{ matrix.map || 'journeymap' }}
           -Paal_version=${{ matrix.aal }} -Pjourneymap_version=${{ matrix.journeymap }}
           -Ptest_aeronautics_version=${{ matrix.aeronautics }} -Ptest_sable_version=${{ matrix.sable }} || true
       - name: Result

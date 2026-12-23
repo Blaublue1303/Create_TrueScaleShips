@@ -21,7 +21,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  */
 final class MapControls {
     /** What the mouse is on. */
-    record Hover(boolean routeButton, TrackedShip ship, List<Component> tooltip) {}
+    record Hover(boolean routeButton, TrackedShip ship, List<Component> tooltip, int tooltipX, int tooltipY) {}
 
     private static final ResourceLocation WIDGETS = ResourceLocation.fromNamespaceAndPath("create", "textures/gui/widgets.png");
     private static final ResourceLocation ROUTE_ICON =
@@ -60,8 +60,8 @@ final class MapControls {
         if (listX >= 0) {
             drawButton(graphics, listX, listOpen);
             for (int i = 0; i < 3; i++) {
-                graphics.fill(listX + 4, TOP + 3 + 3 * i, listX + 6, TOP + 5 + 3 * i, 0xFF4B3A2F);
-                graphics.fill(listX + 7, TOP + 3 + 3 * i, listX + 14, TOP + 5 + 3 * i, 0xFF4B3A2F);
+                graphics.fill(listX + 4, TOP + 3 + 3 * i, listX + 6, TOP + 5 + 3 * i, 0xFFE0D8C8);
+                graphics.fill(listX + 7, TOP + 3 + 3 * i, listX + 14, TOP + 5 + 3 * i, 0xFFE0D8C8);
             }
         }
         rows = List.of();
@@ -72,17 +72,18 @@ final class MapControls {
         int mx = view.mouseX(), my = view.mouseY();
         if (onButton(routeX, mx, my)) {
             return new Hover(true, null, List.of(Component.translatable(
-                    RouteOverlay.enabled() ? "truescale_ships.routes.hide" : "truescale_ships.routes.show")));
+                    RouteOverlay.enabled() ? "truescale_ships.routes.hide" : "truescale_ships.routes.show")), mx, my + 16);
         }
         if (onButton(listX, mx, my)) {
-            return new Hover(false, null, List.of(Component.translatable(listOpen ? "truescale_ships.list.hide" : "truescale_ships.list.show")));
+            return new Hover(false, null, List.of(Component.translatable(listOpen ? "truescale_ships.list.hide" : "truescale_ships.list.show")), mx, my + 16);
         }
         if (!onList(mx, my)) return null;
         TrackedShip ship = rowAt(my);
-        if (ship == null) return new Hover(false, null, List.of());
+        if (ship == null) return new Hover(false, null, List.of(), mx, my);
         boolean reachable = ship.located() && ship.marker().dimension().equals(view.dimension());
+        // beside the list, so that it covers no row
         return new Hover(false, ship, List.of(Component.literal(ship.marker().shipName()),
-                Component.translatable(reachable ? "truescale_ships.list.follow" : "truescale_ships.list.unreachable")));
+                Component.translatable(reachable ? "truescale_ships.list.follow" : "truescale_ships.list.unreachable")), listLeft + listWidth, my);
     }
 
     /** Create's panel without its rail icon: left edge, stretched empty middle, right part with the switch. */

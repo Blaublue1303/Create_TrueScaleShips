@@ -1,10 +1,11 @@
 # Create: True Scale Ships
 
-Client-side NeoForge mod for Minecraft 1.21.1. It shows the vehicles of **Create Aeronautics: Automated Logistics** on **JourneyMap** in their real size, shape and rotation, like Create's trains, instead of one fixed-size icon.
+Client-side NeoForge mod for Minecraft 1.21.1. It shows the vehicles of **Create Aeronautics: Automated Logistics** on **JourneyMap** or **Xaero's World Map and Minimap** in their real size, shape and rotation, like Create's trains, instead of one fixed-size icon.
 
-- Fullscreen map: a top-down picture of the ship, scaled with the map, with name and tooltip.
-- Minimap: coloured outlines.
-- Routes: the recorded routes of Automated Logistics on the fullscreen map, switched with a button at the top left of the map (next to Create's train map button). Shown are the routes Automated Logistics lets you see in its logistics terminal preview (your own, and your team's depending on its settings).
+- Fullscreen map: a top-down picture of the ship, scaled with the map, with name and a tooltip (speed, direction, height, distance, size).
+- Minimap: the real shape as coloured outline (JourneyMap) or as picture (Xaero).
+- Ship list: a button on the map opens a list of all ships; a click moves the map there and follows the ship.
+- Routes: the recorded routes of Automated Logistics on the fullscreen map, switched with a button at the top left of the map (next to Create's train map button). Shown are the routes Automated Logistics lets you see in its logistics terminal preview (your own, and your team's depending on its settings). With stations, direction arrows and one colour per ship.
 - Ships you are far away from keep the shape they had when you last saw them; the position comes from the server.
 
 Client only, servers do not need it. Made with AI assistance (Claude by Anthropic).
@@ -16,7 +17,10 @@ Client only, servers do not need it. Made with AI assistance (Claude by Anthropi
 | NeoForge | 21.1.219 or newer |
 | Create Aeronautics: Automated Logistics | 0.6.0 or newer |
 | Sable | 2.0.0 or newer |
-| JourneyMap | 6.0.0 or newer (1.21.1) |
+| one map mod: JourneyMap | 6.0.0 or newer (1.21.1) |
+| or Xaero's World Map and/or Xaero's Minimap | tested with 1.47.0 and 26.6.0 |
+
+With FTB Chunks, Automated Logistics keeps showing its own icons.
 
 ## Settings
 
@@ -30,11 +34,17 @@ Client only, servers do not need it. Made with AI assistance (Claude by Anthropi
 | `ships.showOnMinimap` | true | Outlines on the minimap; false = the normal icons of Automated Logistics |
 | `ships.minPixels` | 3 | Ships smaller than this on a zoomed-out map become a dot of this size, 0 = always exact |
 | `ships.unknownIconSize` | 14 | Icon size for ships this client has never been close to |
+| `ships.showDirection` | true | Arrow in the direction of travel next to moving ships |
+| `ships.showListButton` | true | Button for the ship list on the fullscreen map |
 | `names.names` | ABOVE | ABOVE the ship, INSIDE the ship, or only on HOVER |
-| `names.nameScale` | 0.75 | Text size of the names (the minimap cannot go below 1.0) |
+| `names.nameScale` | 0.75 | Text size of the names (minimaps cannot go below 1.0) |
 | `routes.showRoutes` | true | Routes on the fullscreen map (same as the button on the map) |
-| `routes.routeColor` | #7CC4FF | Route colour |
+| `routes.routeColors` | PER_SHIP | PER_SHIP = one colour per ship, SINGLE = all routes use `routeColor` |
+| `routes.routeColor` | #7CC4FF | Route colour with SINGLE |
 | `routes.routeWidth` | 2.0 | Route line width in pixels |
+| `routes.routeOpacity` | 1.0 | 1.0 = solid, lower = see-through |
+| `routes.routeArrows` | true | Arrows along the routes |
+| `routes.stationNames` | true | Station names where there is room |
 
 Remembered shapes are stored in `<instance>/truescale_ships/<transponder id>.nbt`. Deleting the folder is safe.
 
@@ -47,10 +57,11 @@ Remembered shapes are stored in `<instance>/truescale_ships/<transponder id>.nbt
 The jar is in `build/libs/`. In-game test (needs a display, CI uses xvfb):
 
 ```
-./gradlew runClientTest -Pingame
+./gradlew runClientTest -Pingame               # JourneyMap
+./gradlew runClientTest -Pingame -Pmap=xaero   # Xaero's maps
 ```
 
-It creates a flat world, builds an 11x5 ship with a transponder, and checks marker, scan, size, rotation, minimap, fullscreen map (screen pixels and tooltip), hidden icons, a route with its tooltip and the on/off button, and the remembered shape. Result in `run-clienttest/truescale-selftest.txt`, screenshots in `run-clienttest/screenshots/`.
+It creates a flat world, builds an 11x5 ship with a transponder, and checks marker, scan, size, rotation, minimap, fullscreen map (screen pixels and tooltip), hidden icons, a route with its tooltip, stations and the on/off button, the ship list, and the remembered shape. Result in `run-clienttest/truescale-selftest.txt`, screenshots in `run-clienttest/screenshots/`.
 
 ## License
 

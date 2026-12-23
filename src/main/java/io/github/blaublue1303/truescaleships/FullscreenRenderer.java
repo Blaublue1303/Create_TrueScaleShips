@@ -153,7 +153,7 @@ final class FullscreenRenderer {
         if (control != null && control.ship() != null) hovered = control.ship();
         highlighted = hovered == null ? null : hovered.id;
         if (control != null) {
-            if (!control.tooltip().isEmpty()) graphics.renderTooltip(font, control.tooltip(), Optional.empty(), mx, my + 16);
+            if (!control.tooltip().isEmpty()) graphics.renderTooltip(font, control.tooltip(), Optional.empty(), control.tooltipX(), control.tooltipY());
         } else if (hovered != null) {
             drawTooltip(graphics, font, hovered, mx, my);
         } else if (hoveredRoute != null && !onControls) {
@@ -370,9 +370,12 @@ final class FullscreenRenderer {
     }
 
     static void drawLabel(GuiGraphics graphics, String name, float x, float y, boolean centred) {
+        drawLabel(graphics, name, x, y, centred, nameScale());
+    }
+
+    static void drawLabel(GuiGraphics graphics, String name, float x, float y, boolean centred, float scale) {
         if (name.isBlank()) return;
         Font font = Minecraft.getInstance().font;
-        float scale = nameScale();
         int width = font.width(name);
         graphics.pose().pushPose();
         float top = centred ? y - font.lineHeight * scale / 2 : y - 2 - font.lineHeight * scale;

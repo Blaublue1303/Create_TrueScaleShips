@@ -151,7 +151,8 @@ final class XaeroMinimapShips extends MinimapElementRenderer<TrackedShip, Void> 
         TrueScaleConfig.NameMode names = FullscreenRenderer.nameMode();
         if (names == TrueScaleConfig.NameMode.HOVER) return;
         boolean inside = names == TrueScaleConfig.NameMode.INSIDE;
-        FullscreenRenderer.drawLabel(graphics, ship.marker().shipName(), 0, inside ? 0 : (float) -above, inside);
+        // the minimap is not enlarged by the GUI scale, smaller text would lose whole pixel rows
+        FullscreenRenderer.drawLabel(graphics, ship.marker().shipName(), 0, inside ? 0 : (float) -above, inside, Math.max(1, FullscreenRenderer.nameScale()));
     }
 
     private static void drawBorder(Matrix4f matrix, ShipShape shape, double[] map, double width, int argb, double[] window) {

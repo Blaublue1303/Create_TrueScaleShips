@@ -325,7 +325,7 @@ public final class SelfTest {
                 List<BlockPos> blocks = new ArrayList<>();
                 for (int x = 0; x < LENGTH; x++) {
                     for (int z = 0; z < WIDTH; z++) {
-                        if (x < 3 && z == WIDTH / 2) continue;
+                        if (x < 3 && z > 0 && z < WIDTH - 1) continue;
                         BlockPos pos = origin.offset(x, 0, z);
                         level.setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
                         blocks.add(pos);

@@ -35,7 +35,7 @@ Only routes that Automated Logistics lets you see in its logistics terminal prev
 
 ## Testing
 
-Every version is started in the real game by an automated test, with JourneyMap and with Xaero's maps, and with Automated Logistics 0.6.2 and 0.7.0. The test builds a ship, turns it, and checks the shape, size, rotation, minimap, fullscreen map, tooltips, routes, buttons and the ship list. The screenshots on this page come from that test.
+Every version is started in the real game by an automated test, with JourneyMap and with Xaero's maps, and with Automated Logistics 0.6.2 and 0.7.0. The test builds a ship, turns and moves it, and checks the shape, size, rotation, minimap, fullscreen map, tooltips, routes, buttons and the ship list. The screenshots on this page come from that test.
 
 ## AI disclosure
 

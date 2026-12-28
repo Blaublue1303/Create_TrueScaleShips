@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0] - 2026-12-28
+
+- **Arrival:** the tooltip of a moving ship shows its next station, the way left and about how long it takes, for example "To Harbour: 350 blocks, about 1:20". This is estimated from the ship's recorded routes and its speed; nothing is shown if the ship could be going to two different stations.
+- **Trail:** a golden line shows the way a ship has travelled in the last 5 minutes, for the ship you point at or follow (`trail`, `trailMinutes`).
+- **Click a ship** on the fullscreen map to follow it. A click on the map stops it (`clickToFollow`).
+- **Hide ships:** right-click a ship in the ship list to hide it and its routes on all maps, right-click again to show it.
+- **Sort the ship list** by name or distance with a click on its new top row.
+
 ## [2.0.0] - 2026-12-23
 
 - **Xaero's World Map and Xaero's Minimap** are supported: ships in their real size, shape and rotation, on both maps. JourneyMap is no longer required, use whichever map you like.

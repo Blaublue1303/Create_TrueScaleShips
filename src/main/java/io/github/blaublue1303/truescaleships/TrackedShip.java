@@ -35,6 +35,8 @@ public final class TrackedShip {
     private static final double STORAGE = 1.5e7;
 
     public final UUID id;
+    /** The id as it is written in the config. */
+    final String key;
     private final ShapeScanner scanner;
     private ShipMapMarker marker;
     private Live live;
@@ -51,9 +53,12 @@ public final class TrackedShip {
     /** Averaged direction (doubled angle) between the ship's own x axis and its direction of travel. */
     private double axisCos, axisSin;
     private final Motion motion = new Motion();
+    private final Trail trail = new Trail();
+    private Trip trip;
 
     TrackedShip(ShipMapMarker marker, ShapeScanner scanner) {
         this.id = marker.transponderId();
+        this.key = id.toString();
         this.scanner = scanner;
         this.marker = marker;
         fromX = toX = marker.position().x;
@@ -86,6 +91,19 @@ public final class TrackedShip {
     /** Map angle of the direction of travel, only meaningful while speed() is not 0. */
     double heading() { return motion.heading(); }
 
+    /** Where the ship is probably going, or null. */
+    Trip trip() { return speed() > 0 ? trip : null; }
+
+    Trail trail() { return trail; }
+
+    /** Twice a second: remembers the way and looks for the route the ship is on. */
+    void tickTravel(long now, long trailAge) {
+        if (!located()) return;
+        View place = view(false);
+        trail.add(place.x(), place.z(), now, trailAge);
+        trip = speed() > 0 ? Trip.find(RouteOverlay.paths(id, marker.dimension()), place.x(), place.z(), heading(), speed()) : null;
+    }
+
     double altitude() {
         return isLive() ? live.main.logicalPose().transformPosition(Vec3.atCenterOf(live.transponder)).y : marker.position().y;
     }
@@ -108,7 +126,10 @@ public final class TrackedShip {
         boolean moved = !next.position().equals(marker.position()) || !next.dimension().equals(marker.dimension());
         boolean sameDimension = next.dimension().equals(marker.dimension());
         marker = next;
-        if (!sameDimension) motion.reset();
+        if (!sameDimension) {
+            motion.reset();
+            trail.clear();
+        }
         // The position of an idle ship is only updated now and then, a speed from it would be nonsense.
         if (live == null) {
             if (next.state().equals("IDLE")) motion.reset();

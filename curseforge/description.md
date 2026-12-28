@@ -9,7 +9,9 @@ Shows the vehicles of **Create Aeronautics: Automated Logistics** on **JourneyMa
 - **Works with your map:** JourneyMap, or Xaero's World Map and Xaero's Minimap.
 - **Fullscreen map:** a top-down picture of each ship, turned the way the ship really points and scaled with the map. Hover a ship to see its name, state, speed, direction, height, distance and size.
 - **Minimap:** ships in their real shape, with every gap and notch.
-- **Ship list:** a button on the map opens a list of all your ships. Click one to move the map there and follow it.
+- **Ship list:** a button on the map opens a list of all your ships. Click one to move the map there and follow it, right-click one to hide it. Sort by name or distance.
+- **Arrival:** a moving ship shows its next station, the way left and about how long it takes (estimated from the routes you can see and its speed).
+- **Trail:** a golden line shows where a ship came from. Click a ship on the map to follow it.
 - **Easier to see:** ships are drawn a bit bigger than they really are (adjustable), with a border around them and an arrow in the direction of travel.
 - **Names:** above the ship, inside the ship, or only on hover. The text size is adjustable.
 - **Routes:** the recorded routes of Automated Logistics, one colour per ship, with direction arrows and station names. A button at the top left of the map switches them on and off, like Create's train map button.

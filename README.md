@@ -4,7 +4,9 @@ Client-side NeoForge mod for Minecraft 1.21.1. It shows the vehicles of **Create
 
 - Fullscreen map: a top-down picture of the ship, scaled with the map, with name and a tooltip (speed, direction, height, distance, size).
 - Minimap: the real shape as coloured outline (JourneyMap) or as picture (Xaero).
-- Ship list: a button on the map opens a list of all ships; a click moves the map there and follows the ship.
+- Ship list: a button on the map opens a list of all ships; a click moves the map there and follows the ship, a right-click hides it. Sorted by name or distance.
+- A click on a ship on the map follows it as well. A golden trail shows where it came from.
+- Arrival: the tooltip of a moving ship shows its next station, the way left and about how long it takes. Automated Logistics does not send this to clients, so it is estimated from the recorded routes you can see and the ship's speed.
 - Routes: the recorded routes of Automated Logistics on the fullscreen map, switched with a button at the top left of the map (next to Create's train map button). Shown are the routes Automated Logistics lets you see in its logistics terminal preview (your own, and your team's depending on its settings). With stations, direction arrows and one colour per ship.
 - Ships you are far away from keep the shape they had when you last saw them; the position comes from the server.
 
@@ -36,6 +38,11 @@ With FTB Chunks, Automated Logistics keeps showing its own icons.
 | `ships.unknownIconSize` | 14 | Icon size for ships this client has never been close to |
 | `ships.showDirection` | true | Arrow in the direction of travel next to moving ships |
 | `ships.showListButton` | true | Button for the ship list on the fullscreen map |
+| `ships.listSort` | NAME | Order of the ship list, NAME or DISTANCE (same as a click on its top row) |
+| `ships.clickToFollow` | true | A click on a ship on the fullscreen map follows it |
+| `ships.trail` | SELECTED | SELECTED = trail of the ship you point at or follow, ALL = of every ship, OFF = none |
+| `ships.trailMinutes` | 5 | Minutes of travel the trail shows |
+| `ships.hiddenShips` | [] | Ids of the ships hidden with a right-click in the ship list |
 | `names.names` | ABOVE | ABOVE the ship, INSIDE the ship, or only on HOVER |
 | `names.nameScale` | 0.75 | Text size of the names (minimaps cannot go below 1.0) |
 | `routes.showRoutes` | true | Routes on the fullscreen map (same as the button on the map) |
@@ -61,7 +68,7 @@ The jar is in `build/libs/`. In-game test (needs a display, CI uses xvfb):
 ./gradlew runClientTest -Pingame -Pmap=xaero   # Xaero's maps
 ```
 
-It creates a flat world, builds an 11x5 ship with a transponder, and checks marker, scan, size, rotation, minimap, fullscreen map (screen pixels and tooltip), hidden icons, a route with its tooltip, stations and the on/off button, the ship list, and the remembered shape. Result in `run-clienttest/truescale-selftest.txt`, screenshots in `run-clienttest/screenshots/`.
+It creates a flat world, builds an 11x5 ship with a transponder, and checks marker, scan, size, rotation, minimap, fullscreen map (screen pixels and tooltip), hidden icons, a route with its tooltip, stations and the on/off button, the ship list, hiding and following a ship, a moving ship (speed, arrival, trail), and the remembered shape. Result in `run-clienttest/truescale-selftest.txt`, screenshots in `run-clienttest/screenshots/`.
 
 ## License
 

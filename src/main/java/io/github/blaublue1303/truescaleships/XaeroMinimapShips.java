@@ -206,7 +206,7 @@ final class XaeroMinimapShips extends MinimapElementRenderer<TrackedShip, Void> 
 
         @Override
         public void begin(MinimapElementRenderLocation location, Void context) {
-            ships = List.copyOf(ShipTracker.INSTANCE.ships()).iterator();
+            ships = ShipTracker.INSTANCE.shown().iterator();
         }
 
         @Override

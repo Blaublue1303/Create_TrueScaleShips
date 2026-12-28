@@ -1,5 +1,7 @@
 package io.github.blaublue1303.truescaleships;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
@@ -7,6 +9,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 final class TrueScaleConfig {
     enum NameMode { ABOVE, INSIDE, HOVER }
     enum RouteColors { PER_SHIP, SINGLE }
+    enum TrailMode { SELECTED, ALL, OFF }
+    enum ListSort { NAME, DISTANCE }
 
     static final ModConfigSpec.DoubleValue SIZE_SCALE;
     static final ModConfigSpec.DoubleValue OUTLINE_WIDTH;
@@ -25,6 +29,11 @@ final class TrueScaleConfig {
     static final ModConfigSpec.EnumValue<RouteColors> ROUTE_COLORS;
     static final ModConfigSpec.BooleanValue ROUTE_ARROWS;
     static final ModConfigSpec.BooleanValue STATION_NAMES;
+    static final ModConfigSpec.BooleanValue CLICK_TO_FOLLOW;
+    static final ModConfigSpec.EnumValue<TrailMode> TRAIL;
+    static final ModConfigSpec.IntValue TRAIL_MINUTES;
+    static final ModConfigSpec.EnumValue<ListSort> LIST_SORT;
+    static final ModConfigSpec.ConfigValue<List<? extends String>> HIDDEN_SHIPS;
     static final ModConfigSpec SPEC;
 
     static {
@@ -46,6 +55,17 @@ final class TrueScaleConfig {
                 .translation("truescale_ships.config.showDirection").define("showDirection", true);
         SHOW_LIST_BUTTON = builder.comment("Button on the fullscreen map that opens a list of all ships.")
                 .translation("truescale_ships.config.showListButton").define("showListButton", true);
+        LIST_SORT = builder.comment("Order of the ship list. Also switched with a click on the top row of the list.")
+                .translation("truescale_ships.config.listSort").defineEnum("listSort", ListSort.NAME);
+        CLICK_TO_FOLLOW = builder.comment("A click on a ship on the fullscreen map follows it.")
+                .translation("truescale_ships.config.clickToFollow").define("clickToFollow", true);
+        TRAIL = builder.comment("The way a ship has travelled, on the fullscreen map. SELECTED: only for the ship you point at or follow.")
+                .translation("truescale_ships.config.trail").defineEnum("trail", TrailMode.SELECTED);
+        TRAIL_MINUTES = builder.comment("How many minutes of travel the trail shows.")
+                .translation("truescale_ships.config.trailMinutes").defineInRange("trailMinutes", 5, 1, 60);
+        HIDDEN_SHIPS = builder.comment("Ids of the ships hidden with a right-click in the ship list.")
+                .translation("truescale_ships.config.hiddenShips")
+                .defineListAllowEmpty("hiddenShips", List.of(), () -> "", value -> value instanceof String);
         builder.pop();
 
         builder.translation("truescale_ships.config.labels").push("names");
@@ -97,6 +117,24 @@ final class TrueScaleConfig {
         } catch (IllegalStateException notLoaded) {
             return value.getDefault();
         }
+    }
+
+    /** The value, or its default before the config is loaded. */
+    static <T> T get(ModConfigSpec.ConfigValue<T> value) {
+        try {
+            return value.get();
+        } catch (IllegalStateException notLoaded) {
+            return value.getDefault();
+        }
+    }
+
+    static boolean isHidden(TrackedShip ship) { return get(HIDDEN_SHIPS).contains(ship.key); }
+
+    static void toggleHidden(TrackedShip ship) {
+        List<String> ids = new ArrayList<>(get(HIDDEN_SHIPS));
+        if (!ids.remove(ship.key)) ids.add(ship.key);
+        HIDDEN_SHIPS.set(ids);
+        HIDDEN_SHIPS.save();
     }
 
     /** Config values throw before the config is loaded; then the default is used. */

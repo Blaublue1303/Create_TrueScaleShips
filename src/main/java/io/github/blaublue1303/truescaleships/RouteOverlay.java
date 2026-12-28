@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.ArrayList;
@@ -68,6 +69,7 @@ final class RouteOverlay {
     /** Extra routes, only used by the in-game self test. */
     static volatile List<Route> testRoutes = List.of();
     private static List<Route> merged = List.of(), mergedBase, mergedTest;
+    private static List<? extends String> mergedHidden;
     /** For the self test: routes drawn in the last frame. */
     static int lastDrawnRoutes;
 
@@ -85,15 +87,27 @@ final class RouteOverlay {
     static List<Route> routes() {
         List<Route> base = fromLogistics();
         List<Route> test = testRoutes;
-        if (base != mergedBase || test != mergedTest) {
+        List<? extends String> hidden = TrueScaleConfig.get(TrueScaleConfig.HIDDEN_SHIPS);
+        if (base != mergedBase || test != mergedTest || !hidden.equals(mergedHidden)) {
             List<Route> result = new ArrayList<>(base);
             result.addAll(test);
+            result.removeIf(route -> hidden.contains(route.shipId().toString()));
             merged = result;
             stations = stations(result);
             mergedBase = base;
             mergedTest = test;
+            mergedHidden = List.copyOf(hidden);
         }
         return merged;
+    }
+
+    /** The ship's own routes in this dimension, also while the lines are switched off. */
+    static List<Trip.Path> paths(UUID shipId, ResourceKey<Level> dimension) {
+        List<Trip.Path> paths = new ArrayList<>();
+        for (Route route : routes()) {
+            if (route.shipId().equals(shipId) && route.dimension().equals(dimension)) paths.add(new Trip.Path(route.to(), route.xz()));
+        }
+        return paths;
     }
 
     /** Routes that end at the same place under the same name share a station. */
@@ -164,6 +178,39 @@ final class RouteOverlay {
     }
 
     // ---- drawing --------------------------------------------------------------------------------------------------
+
+    /** The way a ship has travelled: a golden line that fades out towards its old end. Returns false if there is none to see. */
+    static boolean drawTrail(MapView view, TrackedShip ship) {
+        TrackedShip.View place = ship.view(true);
+        float[] line = toScreen(ship.trail().line(place.x(), place.z()), view);
+        if (line.length < 4 || offScreen(line, view.width(), view.height())) return false;
+        view.graphics().flush();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        Matrix4f matrix = view.graphics().pose().last().pose();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        boolean drawn = false;
+        for (int i = 0; i + 3 < line.length; i += 2) {
+            float dx = line[i + 2] - line[i], dy = line[i + 3] - line[i + 1], length = (float) Math.hypot(dx, dy);
+            if (length < 1e-3f) continue;
+            // no overlap between the pieces, it would show as dots on a see-through line
+            float nx = -dy / length * 1.25f, ny = dx / length * 1.25f;
+            int from = fading(i, line.length), to = fading(i + 2, line.length);
+            buffer.addVertex(matrix, line[i] + nx, line[i + 1] + ny, Z).setColor(from);
+            buffer.addVertex(matrix, line[i] - nx, line[i + 1] - ny, Z).setColor(from);
+            buffer.addVertex(matrix, line[i + 2] - nx, line[i + 3] - ny, Z).setColor(to);
+            buffer.addVertex(matrix, line[i + 2] + nx, line[i + 3] + ny, Z).setColor(to);
+            drawn = true;
+        }
+        MeshData mesh = buffer.build();
+        if (mesh != null) BufferUploader.drawWithShader(mesh);
+        RenderSystem.enableCull();
+        return drawn;
+    }
+
+    private static int fading(int index, int length) { return (40 + 215 * index / (length - 2)) << 24 | 0xF4D78A; }
 
     /** Draws all routes of the dimension, those of the highlighted ship brighter; returns what is under the mouse, or null. */
     static Hover draw(MapView view, UUID highlightedShip) {

@@ -33,6 +33,8 @@ final class FullscreenRenderer {
     /** For the in-game self test: what the last frame drew. */
     static int lastDrawnParts;
     static int lastDrawnArrows;
+    static int lastDrawnTrails;
+    static boolean lastTooltipTrip;
     static UUID lastTooltipShip;
     static RouteOverlay.Hover lastRouteTooltip;
     static boolean lastButtonHovered;
@@ -44,6 +46,10 @@ final class FullscreenRenderer {
     private static long nextMove;
     /** The left mouse button went down on our controls, so its release belongs to them as well. */
     private static boolean pressedControls;
+    private static boolean rightPressedControls;
+    /** The ship under the mouse when the left button went down, and where that was. */
+    private static UUID pressedShip;
+    private static double pressedX, pressedY;
 
     private FullscreenRenderer() {}
 
@@ -80,10 +86,18 @@ final class FullscreenRenderer {
         boolean arrows = TrueScaleConfig.isOn(TrueScaleConfig.SHOW_DIRECTION);
 
         TrackedShip hovered = null;
-        int drawnParts = 0, drawnArrows = 0;
+        int drawnParts = 0, drawnArrows = 0, drawnTrails = 0;
+        List<TrackedShip> ships = ShipTracker.INSTANCE.shown();
+        TrueScaleConfig.TrailMode trails = TrueScaleConfig.get(TrueScaleConfig.TRAIL);
+        for (TrackedShip ship : ships) {
+            if (trails == TrueScaleConfig.TrailMode.OFF || !ship.marker().dimension().equals(view.dimension()) || !ship.located()) continue;
+            boolean selected = ship.id.equals(highlighted) || ship.id.equals(followed);
+            if ((selected || trails == TrueScaleConfig.TrailMode.ALL) && RouteOverlay.drawTrail(view, ship)) drawnTrails++;
+        }
+        lastDrawnTrails = drawnTrails;
         List<Runnable> labels = new ArrayList<>();
         List<float[]> labelBoxes = new ArrayList<>();
-        for (TrackedShip ship : ShipTracker.INSTANCE.ships()) {
+        for (TrackedShip ship : ships) {
             if (!ship.marker().dimension().equals(view.dimension())) continue;
             TrackedShip.View shape = ship.view(true).enlarged(enlarge);
             double centerX = shape.x(), centerZ = shape.z();
@@ -173,6 +187,8 @@ final class FullscreenRenderer {
 
     static UUID followed() { return followed; }
 
+    static void stopFollowing() { followed = null; }
+
     /** The open map as it was drawn last, or null. */
     static MapView current() {
         return current != null && current.screen() == Minecraft.getInstance().screen ? current : null;
@@ -212,13 +228,19 @@ final class FullscreenRenderer {
     /** Same idea as Create's train map button: the map never sees clicks on our buttons and list. */
     static void onMouseButton(InputEvent.MouseButton.Pre event) {
         MapView view = current();
-        if (view == null || !TrueScaleShips.active() || event.getButton() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return;
+        boolean right = event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+        if (view == null || !TrueScaleShips.active() || event.getButton() != GLFW.GLFW_MOUSE_BUTTON_LEFT && !right) return;
         try {
             Minecraft mc = Minecraft.getInstance();
             double x = mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
             double y = mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
             boolean press = event.getAction() == GLFW.GLFW_PRESS;
-            if (MapControls.contains(x, y)) {
+            if (right) {
+                boolean controls = MapControls.contains(x, y);
+                if (press ? controls : rightPressedControls) event.setCanceled(true);
+                rightPressedControls = press && controls;
+                if (rightPressedControls) MapControls.rightClick(x, y);
+            } else if (MapControls.contains(x, y)) {
                 // The end of a drag that began on the map must reach the map, or it would keep dragging.
                 if (!press && !pressedControls) return;
                 pressedControls = press;
@@ -227,9 +249,20 @@ final class FullscreenRenderer {
             } else if (press) {
                 pressedControls = false;
                 followed = null;
+                pressedShip = highlighted;
+                pressedX = x;
+                pressedY = y;
             } else if (pressedControls) {
                 pressedControls = false;
                 event.setCanceled(true);
+            } else if (pressedShip != null) {
+                // The map gets the click as well. A drag that began on the ship is not a click.
+                if (Math.hypot(x - pressedX, y - pressedY) < 3 && TrueScaleConfig.isOn(TrueScaleConfig.CLICK_TO_FOLLOW)) {
+                    for (TrackedShip ship : ShipTracker.INSTANCE.ships()) {
+                        if (ship.id.equals(pressedShip) && ship.located()) follow(ship);
+                    }
+                }
+                pressedShip = null;
             }
         } catch (RuntimeException | LinkageError exception) {
             TrueScaleShips.disable("map buttons", exception);
@@ -396,6 +429,9 @@ final class FullscreenRenderer {
             lines.add(Component.translatable("truescale_ships.speed", String.format(Locale.ROOT, "%.1f", speed),
                     Component.translatable("truescale_ships.compass." + Geo.compass(ship.heading()))).withStyle(ChatFormatting.GRAY));
         }
+        Component trip = tripLine(ship);
+        lastTooltipTrip = trip != null;
+        if (trip != null) lines.add(trip);
         if (ship.located()) {
             lines.add(Component.translatable("truescale_ships.altitude", Math.round(ship.altitude())).withStyle(ChatFormatting.GRAY));
             double distance = ship.distanceToPlayer();
@@ -408,6 +444,17 @@ final class FullscreenRenderer {
         } else {
             lines.add(Component.translatable("truescale_ships.unknown").withStyle(ChatFormatting.DARK_GRAY));
         }
+        if (TrueScaleConfig.isOn(TrueScaleConfig.CLICK_TO_FOLLOW) && ship.located()) {
+            lines.add(Component.translatable(ship.id.equals(followed) ? "truescale_ships.click.following" : "truescale_ships.click.follow")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        }
         graphics.renderTooltip(font, lines, Optional.empty(), x, y);
+    }
+
+    /** "To Harbour: 350 blocks, about 1:20", or null. */
+    static Component tripLine(TrackedShip ship) {
+        Trip trip = ship.trip();
+        return trip == null ? null : Component.translatable("truescale_ships.trip", trip.station(), Math.round(trip.remaining()), trip.time())
+                .withStyle(ChatFormatting.AQUA);
     }
 }

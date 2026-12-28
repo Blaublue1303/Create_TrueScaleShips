@@ -11,6 +11,9 @@ Client-only NeoForge 1.21.1 mod (mod id `truescale_ships`, package `io.github.bl
 - Mixins (`require = 0`) hide AAL's own icons per map, only while this mod draws there. AAL supports Xaero since 0.7.0. FTB Chunks is not supported (AAL icons stay; its Maven is blocked in the cloud).
 - Any exception in tick or render calls `TrueScaleShips.disable(...)`: mod off for the session, AAL icons come back. An exception inside JourneyMap's render would close the map.
 
+- `Trip` guesses the next station: nearest own route piece in the ship's direction within 12 blocks (AAL does not send the active route); null if two stations fit. `Trail` = way of the last minutes. Both updated in `TrackedShip.tickTravel` (every 10 ticks).
+- Hidden ships are ids in the client config (`hiddenShips`); draw only `ShipTracker.shown()`, the list uses `ships()`.
+
 ## Routes
 - `RouteOverlay` reads `LogisticsTerminalPreviewClientState.routes()` (AAL sends it every 10 ticks to each player for the logistics terminal preview: own/team routes, `RouteSegment.points()` = world positions). Same API in AAL 0.6.0 to 0.7.0.
 - Buttons drawn like Create's train map button (Create's `widgets.png`, panel u219 v4 33x14, switch v19/v27), at (3,30) or right of Create's button when Create shows it; clicks via `InputEvent.MouseButton.Pre`.

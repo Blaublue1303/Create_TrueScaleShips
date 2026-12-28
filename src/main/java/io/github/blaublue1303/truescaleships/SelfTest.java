@@ -59,8 +59,8 @@ import org.lwjgl.glfw.GLFWMouseButtonCallback;
 /**
  * In-game self test, only with -Dtruescale_ships.selftest=true (CI job "in-game test"). Creates a flat world, builds an
  * 11x5 ship with a transponder, turns it into a Sable ship and checks the whole way: marker from Automated Logistics,
- * scan, size, rotation, minimap, fullscreen map (pixels and tooltip), hidden icons, routes, buttons, the ship list, and
- * the remembered shape once the ship is out of range. Runs with JourneyMap or, without it, with Xaero's maps. Results go to the log and to truescale-selftest.txt in the game directory.
+ * scan, size, rotation, minimap, fullscreen map (pixels and tooltip), hidden icons, routes, buttons, the ship list,
+ * hiding, following, a moving ship (speed, arrival, trail), and the remembered shape once the ship is out of range. Runs with JourneyMap or, without it, with Xaero's maps. Results go to the log and to truescale-selftest.txt in the game directory.
  */
 public final class SelfTest {
     private static final String PROPERTY = "truescale_ships.selftest";
@@ -68,13 +68,18 @@ public final class SelfTest {
     private static final String SHIP_NAME = "Selftest Airship";
     private static final int PHASE_TIMEOUT = 20 * 90;
 
-    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, STATION_HOVER, ROUTE_OFF, ROUTE_ON, LIST_OPEN, LIST_CLICK, FOLLOW, FAR_AWAY, DONE }
+    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, STATION_HOVER, ROUTE_OFF, ROUTE_ON, LIST_OPEN, LIST_CLICK, FOLLOW, HIDE_SHIP, SHOW_SHIP, SORT_LIST, CLICK_SHIP, MOVING, FAR_AWAY, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
     private static final List<String> RESULTS = new ArrayList<>();
     private static volatile UUID transponderId;
     private static volatile UUID subLevelId;
+    private static final double MOVE_SPEED = 4, ROUTE_LENGTH = 150;
+    private static volatile BlockPos transponderPlotPos;
+    private static volatile Vector3d moveStart;
+    private static volatile long moveSince;
+    private static double moveY = Double.NaN;
     private static volatile double serverYaw = Double.NaN;
     private static volatile String serverError;
     private static String lastScreen = "";
@@ -290,6 +295,73 @@ public final class SelfTest {
                 check(ship().id.equals(FullscreenRenderer.followed()), "map follows the ship");
                 screenshot(mc, "truescale-list-follow.png");
                 check(TrueScaleShips.active(), "no error switched the mod off");
+                click(mc, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+                next(Phase.HIDE_SHIP);
+            }
+            case HIDE_SHIP -> {
+                if (ticks < 20) return;
+                check(TrueScaleConfig.isHidden(ship()) && FullscreenRenderer.lastDrawnParts == 0, "right-click in the list hides the ship");
+                check(RouteOverlay.lastDrawnRoutes == 0, "routes of a hidden ship are hidden as well");
+                check(FullscreenRenderer.followed() == null, "a hidden ship is not followed");
+                if (MapMods.JOURNEYMAP) check(MinimapOverlays.shownOverlays() == 0, "hidden ship is not on the minimap");
+                screenshot(mc, "truescale-list-hidden.png");
+                click(mc, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+                next(Phase.SHOW_SHIP);
+            }
+            case SHOW_SHIP -> {
+                if (ticks < 20) return;
+                check(!TrueScaleConfig.isHidden(ship()) && FullscreenRenderer.lastDrawnParts >= 1, "second right-click shows the ship again");
+                moveMouse(mc, MapControls.headerAt());
+                next(Phase.SORT_LIST);
+            }
+            case SORT_LIST -> {
+                if (ticks == 10) click(mc);
+                if (ticks == 20) {
+                    check(TrueScaleConfig.LIST_SORT.get() == TrueScaleConfig.ListSort.DISTANCE, "click on the top row sorts the list by distance");
+                    moveMouse(mc, MapControls.listButtonAt());
+                }
+                if (ticks == 30) click(mc);
+                if (ticks < 40) return;
+                double[] at = toScreen(ship().view(true).x(), ship().view(true).z());
+                moveMouse(mc, at[0], at[1]);
+                next(Phase.CLICK_SHIP);
+            }
+            case CLICK_SHIP -> {
+                if (ticks == 20) {
+                    check(FullscreenRenderer.followed() == null, "no ship followed before the click");
+                    click(mc);
+                }
+                if (ticks < 30) return;
+                check(ship().id.equals(FullscreenRenderer.followed()), "click on a ship on the map follows it");
+                check(FullscreenRenderer.current() != null, "map stays open after the click on the ship");
+                TrackedShip.View view = ship().view(true);
+                RouteOverlay.testRoutes = List.of(new RouteOverlay.Route(transponderId, SHIP_NAME, "Selftest Dock", "Selftest Far Dock",
+                        mc.level.dimension(), new double[] {view.x(), view.z(), view.x() + ROUTE_LENGTH, view.z()}));
+                moveStart = new Vector3d(view.x(), 0, view.z());
+                next(Phase.MOVING);
+            }
+            case MOVING -> {
+                if (moveSince == 0) moveSince = System.currentTimeMillis();
+                moveShip(mc.getSingleplayerServer());
+                // the map follows, so the ship stays below the middle of the screen
+                if (ticks == 60) moveMouse(mc, mc.screen.width / 2.0, mc.screen.height / 2.0);
+                if (ticks < 200) return;
+                TrackedShip ship = ship();
+                TrackedShip.View view = ship.view(true);
+                check(ship.isLive() && Math.abs(ship.speed() - MOVE_SPEED) < 1, "speed of the moving ship (" + fmt(ship.speed()) + " of " + fmt(MOVE_SPEED) + " blocks/s)");
+                check(Math.abs(Geo.wrap(ship.heading())) < 0.2, "direction of the moving ship (" + fmt(Math.toDegrees(ship.heading())) + "°, east = 0)");
+                check(FullscreenRenderer.lastDrawnArrows == 1, "direction arrow drawn");
+                Trip trip = ship.trip();
+                double left = moveStart.x + ROUTE_LENGTH - view.x();
+                check(trip != null && trip.station().equals("Selftest Far Dock"), "next station found (" + trip + ")");
+                check(trip != null && Math.abs(trip.remaining() - left) < 6, "way left to the station (" + (trip == null ? "none" : fmt(trip.remaining())) + " of " + fmt(left) + " blocks)");
+                check(FullscreenRenderer.lastTooltipTrip, "tooltip shows the arrival");
+                check(FullscreenRenderer.lastDrawnTrails == 1 && ship.trail().size() > 5, "trail behind the ship (" + ship.trail().size() + " points)");
+                MapView map = FullscreenRenderer.current();
+                double behind = Math.hypot(map.centerX() - view.x(), map.centerZ() - view.z());
+                check(behind < 8, "map keeps following the moving ship (" + fmt(behind) + " blocks behind)");
+                screenshot(mc, "truescale-moving.png");
+                check(TrueScaleShips.active(), "no error switched the mod off");
                 RouteOverlay.testRoutes = List.of();
                 mc.setScreen(null);
                 sendPlayerFarAway(mc.getSingleplayerServer(), mc.player.getUUID());
@@ -355,6 +427,7 @@ public final class SelfTest {
                 found.setOwner(player);
                 found.setShipName(SHIP_NAME);
                 found.refreshRuntimeShip(level);
+                transponderPlotPos = found.getBlockPos();
                 transponderId = found.transponderId();
                 TrueScaleShips.LOGGER.info("[selftest] built ship {} with transponder {}", subLevelId, transponderId);
             } catch (Exception | LinkageError e) {
@@ -381,6 +454,25 @@ public final class SelfTest {
                 var pipeline = SubLevelPhysicsSystem.require(server.overworld()).getPipeline();
                 pipeline.resetVelocity(ship);
                 pipeline.teleport(ship, position, new Quaterniond().rotateY(Math.toRadians(degrees)));
+            } catch (Exception | LinkageError e) {
+                serverError = String.valueOf(e);
+            }
+        });
+    }
+
+    /** Pushes the ship east at a fixed speed, measured in real time because the software renderer slows the ticks down. */
+    private static void moveShip(IntegratedServer server) {
+        server.execute(() -> {
+            try {
+                ServerSubLevel ship = serverShip(server);
+                Vec3 now = ship.logicalPose().transformPosition(Vec3.atCenterOf(transponderPlotPos));
+                double wanted = moveStart.x + MOVE_SPEED * (System.currentTimeMillis() - moveSince) / 1000;
+                if (Double.isNaN(moveY)) moveY = ship.logicalPose().position().y() + 1;
+                Vector3d position = new Vector3d(ship.logicalPose().position()).add(wanted - now.x, 0, moveStart.z - now.z);
+                position.y = moveY;
+                var pipeline = SubLevelPhysicsSystem.require(server.overworld()).getPipeline();
+                pipeline.resetVelocity(ship);
+                pipeline.teleport(ship, position, new Quaterniond().rotateY(Math.toRadians(30)));
             } catch (Exception | LinkageError e) {
                 serverError = String.valueOf(e);
             }
@@ -535,14 +627,16 @@ public final class SelfTest {
         callback.invoke(window, key, scancode, GLFW.GLFW_RELEASE, 0);
     }
 
-    /** Left click at the current mouse position, through Minecraft's own mouse button callback. */
-    private static void click(Minecraft mc) {
+    /** Click at the current mouse position, through Minecraft's own mouse button callback. */
+    private static void click(Minecraft mc) { click(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT); }
+
+    private static void click(Minecraft mc, int button) {
         long window = mc.getWindow().getWindow();
         GLFWMouseButtonCallback callback = GLFW.glfwSetMouseButtonCallback(window, null);
         GLFW.glfwSetMouseButtonCallback(window, callback);
         if (callback == null) throw new IllegalStateException("no mouse button callback");
-        callback.invoke(window, GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_PRESS, 0);
-        callback.invoke(window, GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_RELEASE, 0);
+        callback.invoke(window, button, GLFW.GLFW_PRESS, 0);
+        callback.invoke(window, button, GLFW.GLFW_RELEASE, 0);
     }
 
     private static void screenshot(Minecraft mc, String name) {

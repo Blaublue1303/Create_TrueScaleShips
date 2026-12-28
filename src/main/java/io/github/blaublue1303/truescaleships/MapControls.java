@@ -4,8 +4,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -28,7 +30,7 @@ final class MapControls {
             ResourceLocation.fromNamespaceAndPath("create_aeronautics_automated_logistics", "textures/gui/blimp.png");
     private static final int LEFT = 3, TOP = 30, BUTTON_W = 33, BUTTON_H = 14, STEP = BUTTON_W + 3;
     private static final int LIST_TOP = TOP + BUTTON_H + 3, ROW = 11, MAX_ROWS = 14, MAX_NAME = 120;
-    private static final int GOLD = 0xFFF4D78A, GRAY = 0xFFB0B0B0;
+    private static final int GOLD = 0xFFF4D78A, GRAY = 0xFFB0B0B0, WHITE = 0xFFFFFFFF, DARK = 0xFF85776B;
 
     private static boolean listOpen;
     private static int scroll;
@@ -78,12 +80,19 @@ final class MapControls {
             return new Hover(false, null, List.of(Component.translatable(listOpen ? "truescale_ships.list.hide" : "truescale_ships.list.show")), mx, my + 16);
         }
         if (!onList(mx, my)) return null;
+        if (onHeader(my)) return new Hover(false, null, List.of(Component.translatable("truescale_ships.list.sort")), listLeft + listWidth, my);
         TrackedShip ship = rowAt(my);
         if (ship == null) return new Hover(false, null, List.of(), mx, my);
         boolean reachable = ship.located() && ship.marker().dimension().equals(view.dimension());
         // beside the list, so that it covers no row
-        return new Hover(false, ship, List.of(Component.literal(ship.marker().shipName()),
-                Component.translatable(reachable ? "truescale_ships.list.follow" : "truescale_ships.list.unreachable")), listLeft + listWidth, my);
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(ship.marker().shipName()));
+        Component trip = FullscreenRenderer.tripLine(ship);
+        if (trip != null) lines.add(trip);
+        lines.add(Component.translatable(reachable ? "truescale_ships.list.follow" : "truescale_ships.list.unreachable").withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable(TrueScaleConfig.isHidden(ship) ? "truescale_ships.list.show_ship" : "truescale_ships.list.hide_ship")
+                .withStyle(ChatFormatting.GRAY));
+        return new Hover(false, ship, lines, listLeft + listWidth, my);
     }
 
     /** Create's panel without its rail icon: left edge, stretched empty middle, right part with the switch. */
@@ -98,15 +107,25 @@ final class MapControls {
     private static void drawList(MapView view, GuiGraphics graphics) {
         Font font = Minecraft.getInstance().font;
         List<TrackedShip> ships = new ArrayList<>(ShipTracker.INSTANCE.ships());
-        ships.sort(Comparator.comparing((TrackedShip ship) -> ship.marker().shipName(), String.CASE_INSENSITIVE_ORDER).thenComparing(ship -> ship.id));
+        boolean byDistance = TrueScaleConfig.get(TrueScaleConfig.LIST_SORT) == TrueScaleConfig.ListSort.DISTANCE;
+        Comparator<TrackedShip> order = Comparator.comparing((TrackedShip ship) -> ship.marker().shipName(), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(ship -> ship.id);
+        if (byDistance) {
+            Map<TrackedShip, Double> distances = new HashMap<>();
+            for (TrackedShip ship : ships) distances.put(ship, ship.distanceToPlayer());
+            // -1 = another dimension, those come last
+            order = Comparator.comparingDouble((TrackedShip ship) -> distances.get(ship) < 0 ? Double.MAX_VALUE : distances.get(ship)).thenComparing(order);
+        }
+        ships.sort(order);
         shipCount = ships.size();
-        int visible = Math.max(1, Math.min(MAX_ROWS, (view.height() - LIST_TOP - 40) / ROW));
+        int visible = Math.max(1, Math.min(MAX_ROWS, (view.height() - LIST_TOP - 40) / ROW - 1));
         scroll = Math.clamp(scroll, 0, Math.max(0, ships.size() - visible));
         List<TrackedShip> shown = ships.subList(scroll, Math.min(ships.size(), scroll + visible));
 
         List<String> names = new ArrayList<>(), details = new ArrayList<>();
         Component empty = Component.translatable("truescale_ships.list.empty");
-        int nameWidth = 0, detailWidth = 0;
+        Component nameHeader = Component.translatable("truescale_ships.list.name"), distanceHeader = Component.translatable("truescale_ships.list.distance");
+        int nameWidth = font.width(nameHeader), detailWidth = font.width(distanceHeader);
         for (TrackedShip ship : shown) {
             String name = ship.marker().shipName();
             if (font.width(name) > MAX_NAME) name = font.plainSubstrByWidth(name, MAX_NAME - font.width("...")) + "...";
@@ -118,26 +137,33 @@ final class MapControls {
         }
         listLeft = LEFT;
         listWidth = shown.isEmpty() ? font.width(empty) + 10 : 12 + nameWidth + 8 + detailWidth + 6;
-        int height = Math.max(1, shown.size()) * ROW + 4;
+        int height = (shown.isEmpty() ? 1 : shown.size() + 1) * ROW + 4;
         graphics.fill(listLeft - 1, LIST_TOP - 1, listLeft + listWidth + 1, LIST_TOP + height + 1, 0xFF2A211B);
         graphics.fill(listLeft, LIST_TOP, listLeft + listWidth, LIST_TOP + height, 0xE0483A30);
         if (shown.isEmpty()) graphics.drawString(font, empty, listLeft + 5, LIST_TOP + 4, GRAY, false);
         rows = List.copyOf(shown);
+        if (!shown.isEmpty()) {
+            if (onList(view.mouseX(), view.mouseY()) && onHeader(view.mouseY())) graphics.fill(listLeft, LIST_TOP, listLeft + listWidth, LIST_TOP + ROW, 0x30FFFFFF);
+            graphics.drawString(font, nameHeader, listLeft + 12, LIST_TOP + 2, byDistance ? GRAY : WHITE, false);
+            graphics.drawString(font, distanceHeader, listLeft + listWidth - 5 - font.width(distanceHeader), LIST_TOP + 2, byDistance ? WHITE : GRAY, false);
+            graphics.fill(listLeft + 3, LIST_TOP + ROW, listLeft + listWidth - 3, LIST_TOP + ROW + 1, 0xFF7A6552);
+        }
         TrackedShip hovered = onList(view.mouseX(), view.mouseY()) ? rowAt(view.mouseY()) : null;
         for (int i = 0; i < shown.size(); i++) {
             TrackedShip ship = shown.get(i);
-            int y = LIST_TOP + 2 + i * ROW;
+            int y = rowTop(i);
+            boolean hidden = TrueScaleConfig.isHidden(ship);
             boolean here = ship.located() && ship.marker().dimension().equals(view.dimension());
             if (ship == hovered) graphics.fill(listLeft, y, listLeft + listWidth, y + ROW, 0x30FFFFFF);
             if (ship.id.equals(FullscreenRenderer.followed())) graphics.fill(listLeft, y, listLeft + 2, y + ROW, GOLD);
             graphics.fill(listLeft + 4, y + 2, listLeft + 10, y + 8, 0xFF1A1A1A);
-            graphics.fill(listLeft + 5, y + 3, listLeft + 9, y + 7, 0xFF000000 | ship.averageRgb());
-            graphics.drawString(font, names.get(i), listLeft + 12, y + 2, here ? GOLD : GRAY, false);
-            graphics.drawString(font, details.get(i), listLeft + listWidth - 5 - font.width(details.get(i)), y + 2, GRAY, false);
+            graphics.fill(listLeft + 5, y + 3, listLeft + 9, y + 7, hidden ? 0xFF483A30 : 0xFF000000 | ship.averageRgb());
+            graphics.drawString(font, names.get(i), listLeft + 12, y + 2, hidden ? DARK : here ? GOLD : GRAY, false);
+            graphics.drawString(font, details.get(i), listLeft + listWidth - 5 - font.width(details.get(i)), y + 2, hidden ? DARK : GRAY, false);
         }
         if (ships.size() > shown.size()) {
-            int track = height - 4, thumb = Math.max(6, track * shown.size() / ships.size());
-            int top = LIST_TOP + 2 + (track - thumb) * scroll / (ships.size() - shown.size());
+            int track = height - 4 - ROW, thumb = Math.max(6, track * shown.size() / ships.size());
+            int top = rowTop(0) + (track - thumb) * scroll / (ships.size() - shown.size());
             graphics.fill(listLeft + listWidth - 2, top, listLeft + listWidth - 1, top + thumb, GOLD);
         }
     }
@@ -159,11 +185,16 @@ final class MapControls {
 
     private static boolean onList(double x, double y) {
         return listX >= 0 && listOpen && x >= listLeft && x < listLeft + listWidth && y >= LIST_TOP
-                && y < LIST_TOP + Math.max(1, rows.size()) * ROW + 4;
+                && y < LIST_TOP + (rows.isEmpty() ? 1 : rows.size() + 1) * ROW + 4;
     }
 
+    /** The top row with the column names; an empty list has none. */
+    private static boolean onHeader(double y) { return !rows.isEmpty() && y < rowTop(0); }
+
+    private static int rowTop(int row) { return LIST_TOP + 2 + (row + 1) * ROW; }
+
     private static TrackedShip rowAt(double y) {
-        int row = (int) Math.floor((y - LIST_TOP - 2) / ROW);
+        int row = (int) Math.floor((y - rowTop(0)) / ROW);
         return row >= 0 && row < rows.size() ? rows.get(row) : null;
     }
 
@@ -174,11 +205,29 @@ final class MapControls {
             toggle(TrueScaleConfig.SHOW_ROUTES);
         } else if (onButton(listX, x, y)) {
             listOpen = !listOpen;
+        } else if (onHeader(y)) {
+            boolean byName = TrueScaleConfig.get(TrueScaleConfig.LIST_SORT) == TrueScaleConfig.ListSort.NAME;
+            TrueScaleConfig.LIST_SORT.set(byName ? TrueScaleConfig.ListSort.DISTANCE : TrueScaleConfig.ListSort.NAME);
+            TrueScaleConfig.LIST_SORT.save();
+            scroll = 0;
         } else {
             TrackedShip ship = rowAt(y);
             if (ship == null || !ship.located() || !ship.marker().dimension().equals(view.dimension())) return;
             FullscreenRenderer.follow(ship);
         }
+        playClick();
+    }
+
+    /** Hides the ship of a row on all maps, or shows it again. */
+    static void rightClick(double x, double y) {
+        TrackedShip ship = onList(x, y) ? rowAt(y) : null;
+        if (ship == null) return;
+        TrueScaleConfig.toggleHidden(ship);
+        if (ship.id.equals(FullscreenRenderer.followed())) FullscreenRenderer.stopFollowing();
+        playClick();
+    }
+
+    private static void playClick() {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
     }
 
@@ -199,9 +248,11 @@ final class MapControls {
 
     static int[] listButtonAt() { return new int[] {listX + BUTTON_W / 2, TOP + BUTTON_H / 2}; }
 
+    static int[] headerAt() { return new int[] {listLeft + listWidth / 2, LIST_TOP + ROW / 2}; }
+
     static int[] rowAt(TrackedShip ship) {
         int row = rows.indexOf(ship);
-        return row < 0 ? null : new int[] {listLeft + listWidth / 2, LIST_TOP + 2 + row * ROW + ROW / 2};
+        return row < 0 ? null : new int[] {listLeft + listWidth / 2, rowTop(row) + ROW / 2};
     }
 
     /** Create shows its train map button only while there are tracks; then ours go next to it. */

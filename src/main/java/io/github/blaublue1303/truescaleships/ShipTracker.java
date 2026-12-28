@@ -44,6 +44,9 @@ public final class ShipTracker {
 
     public Collection<TrackedShip> ships() { return ships.values(); }
 
+    /** All ships except those the player has hidden. */
+    List<TrackedShip> shown() { return ships.values().stream().filter(ship -> !TrueScaleConfig.isHidden(ship)).toList(); }
+
     /** The switches in the config of Automated Logistics still decide on which maps ships are shown. */
     public static boolean enabled() {
         return MapMods.JOURNEYMAP && LogisticsCompat.journeyMapEnabled() || MapMods.XAERO && LogisticsCompat.xaeroEnabled();
@@ -74,12 +77,16 @@ public final class ShipTracker {
             ship.tickLive();
             if (ticks % 20 == 10) ship.refreshSnapshot();
         }
+        if (ticks % 10 == 0) {
+            long now = System.currentTimeMillis(), trailAge = TrueScaleConfig.get(TrueScaleConfig.TRAIL_MINUTES) * 60_000L;
+            for (TrackedShip ship : ships.values()) ship.tickTravel(now, trailAge);
+        }
         if (ticks % 4 == 0) updateMinimap();
         if (ticks % 200 == 0) ShipShape.releaseUnused(30_000);
     }
 
     private void updateMinimap() {
-        if (MapMods.JOURNEYMAP) MinimapOverlays.update(LogisticsCompat.journeyMapEnabled() ? ships.values() : List.of());
+        if (MapMods.JOURNEYMAP) MinimapOverlays.update(LogisticsCompat.journeyMapEnabled() ? shown() : List.of());
     }
 
     private void updateMarkers(ClientLevel level, List<ShipMapMarker> markers) {

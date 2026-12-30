@@ -128,13 +128,19 @@ final class TrueScaleConfig {
         }
     }
 
+    /**
+     * Call after every set(). NeoForge watches the file and reads it again a moment after it was written, so the file must
+     * never be older than the values in memory, or the player's last change would be undone.
+     */
+    static void changed() { SPEC.save(); }
+
     static boolean isHidden(TrackedShip ship) { return get(HIDDEN_SHIPS).contains(ship.key); }
 
     static void toggleHidden(TrackedShip ship) {
         List<String> ids = new ArrayList<>(get(HIDDEN_SHIPS));
         if (!ids.remove(ship.key)) ids.add(ship.key);
         HIDDEN_SHIPS.set(ids);
-        HIDDEN_SHIPS.save();
+        changed();
     }
 
     /** Config values throw before the config is loaded; then the default is used. */

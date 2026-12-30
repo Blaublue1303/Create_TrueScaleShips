@@ -45,6 +45,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.sprocketgames.create_aeronautics_automated_logistics.block.entity.ShipTransponderBlockEntity;
 import net.sprocketgames.create_aeronautics_automated_logistics.client.map.ShipMapClientState;
 import net.sprocketgames.create_aeronautics_automated_logistics.map.ShipMapMarker;
@@ -68,7 +69,7 @@ public final class SelfTest {
     private static final String SHIP_NAME = "Selftest Airship";
     private static final int PHASE_TIMEOUT = 20 * 90;
 
-    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, STATION_HOVER, ROUTE_OFF, ROUTE_ON, LIST_OPEN, LIST_CLICK, FOLLOW, HIDE_SHIP, SHOW_SHIP, SORT_LIST, CLICK_SHIP, MOVING, FAR_AWAY, DONE }
+    private enum Phase { WAIT_TITLE, LOADING_WORLD, WAIT_MARKER, WAIT_LIVE, ROTATE, CHECK_ROTATION, FULLSCREEN, HOVER, ROUTE_HOVER, STATION_HOVER, ROUTE_OFF, ROUTE_ON, LIST_OPEN, LIST_CLICK, FOLLOW, HIDE_SHIP, SHOW_SHIP, SORT_LIST, SETTINGS_OPEN, SETTINGS_DRAG, SETTINGS_ROUTES, CLICK_SHIP, MOVING, SETTINGS_SCREEN, FAR_AWAY, DONE }
 
     private static Phase phase = Phase.WAIT_TITLE;
     private static int ticks;
@@ -80,6 +81,7 @@ public final class SelfTest {
     private static volatile Vector3d moveStart;
     private static volatile long moveSince;
     private static double moveY = Double.NaN;
+    private static double[] dragFrom;
     private static volatile double serverYaw = Double.NaN;
     private static volatile String serverError;
     private static String lastScreen = "";
@@ -305,12 +307,13 @@ public final class SelfTest {
                 check(FullscreenRenderer.followed() == null, "a hidden ship is not followed");
                 if (MapMods.JOURNEYMAP) check(MinimapOverlays.shownOverlays() == 0, "hidden ship is not on the minimap");
                 screenshot(mc, "truescale-list-hidden.png");
-                click(mc, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+                moveMouse(mc, MapControls.eyeAt(ship()));
+                click(mc);
                 next(Phase.SHOW_SHIP);
             }
             case SHOW_SHIP -> {
                 if (ticks < 20) return;
-                check(!TrueScaleConfig.isHidden(ship()) && FullscreenRenderer.lastDrawnParts >= 1, "second right-click shows the ship again");
+                check(!TrueScaleConfig.isHidden(ship()) && FullscreenRenderer.lastDrawnParts >= 1, "click on the eye shows the ship again");
                 moveMouse(mc, MapControls.headerAt());
                 next(Phase.SORT_LIST);
             }
@@ -318,10 +321,69 @@ public final class SelfTest {
                 if (ticks == 10) click(mc);
                 if (ticks == 20) {
                     check(TrueScaleConfig.LIST_SORT.get() == TrueScaleConfig.ListSort.DISTANCE, "click on the top row sorts the list by distance");
-                    moveMouse(mc, MapControls.listButtonAt());
+                    moveMouse(mc, MapControls.settingsButtonAt());
                 }
                 if (ticks == 30) click(mc);
-                if (ticks < 40) return;
+                if (ticks < 50) return;
+                next(Phase.SETTINGS_OPEN);
+            }
+            case SETTINGS_OPEN -> {
+                SettingsPanel settings = MapControls.settings();
+                if (ticks == 1) {
+                    check(settings != null, "button opens the settings on the map");
+                    moveMouse(mc, settings.controlAt("sizeScale", 0.5));
+                }
+                if (ticks == 24) screenshot(mc, "truescale-settings.png");
+                if (ticks == 25) {
+                    MapView map = FullscreenRenderer.current();
+                    dragFrom = new double[] {map.centerX(), map.centerZ()};
+                    press(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, true);
+                }
+                if (ticks == 30) moveMouse(mc, settings.controlAt("sizeScale", 1));
+                if (ticks < 45) return;
+                next(Phase.SETTINGS_DRAG);
+            }
+            case SETTINGS_DRAG -> {
+                SettingsPanel settings = MapControls.settings();
+                if (ticks == 1) {
+                    check(TrueScaleConfig.SIZE_SCALE.get() == 4, "slider follows the mouse (size " + TrueScaleConfig.SIZE_SCALE.get() + ")");
+                    MapView map = FullscreenRenderer.current();
+                    check(Math.hypot(map.centerX() - dragFrom[0], map.centerZ() - dragFrom[1]) < 0.5, "map stays in place while a slider moves");
+                    screenshot(mc, "truescale-settings-drag.png");
+                    press(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, false);
+                    moveMouse(mc, settings.controlAt("sizeScale", 0.6));
+                }
+                if (ticks == 10) {
+                    check(TrueScaleConfig.SIZE_SCALE.get() == 4, "slider stays where it was let go");
+                    TrueScaleConfig.SIZE_SCALE.set(1.25);
+                TrueScaleConfig.changed();
+                    moveMouse(mc, settings.controlAt("names", 0.5));
+                    click(mc);
+                }
+                if (ticks == 20) {
+                    check(TrueScaleConfig.NAMES.get() == TrueScaleConfig.NameMode.INSIDE, "click changes where the names are");
+                    TrueScaleConfig.NAMES.set(TrueScaleConfig.NameMode.ABOVE);
+                TrueScaleConfig.changed();
+                    moveMouse(mc, settings.tabAt(2));
+                    click(mc);
+                }
+                if (ticks < 30) return;
+                int[] pot = settings.controlAt("routeColor", 0.5);
+                check(pot != null, "tab shows the route settings");
+                moveMouse(mc, pot);
+                click(mc);
+                next(Phase.SETTINGS_ROUTES);
+            }
+            case SETTINGS_ROUTES -> {
+                if (ticks < 20) return;
+                check(TrueScaleConfig.ROUTE_COLOR.get().equals("#FF8C42"), "click on a paint pot changes the route colour (" + TrueScaleConfig.ROUTE_COLOR.get() + ")");
+                check(FullscreenRenderer.current() != null && FullscreenRenderer.followed() == null, "the map did not get the clicks on the panel");
+                screenshot(mc, "truescale-settings-routes.png");
+                TrueScaleConfig.ROUTE_COLOR.set(TrueScaleConfig.ROUTE_COLOR.getDefault());
+                TrueScaleConfig.changed();
+                moveMouse(mc, MapControls.settingsButtonAt());
+                click(mc);
+                check(MapControls.settings() == null, "button closes the settings");
                 double[] at = toScreen(ship().view(true).x(), ship().view(true).z());
                 moveMouse(mc, at[0], at[1]);
                 next(Phase.CLICK_SHIP);
@@ -363,7 +425,24 @@ public final class SelfTest {
                 screenshot(mc, "truescale-moving.png");
                 check(TrueScaleShips.active(), "no error switched the mod off");
                 RouteOverlay.testRoutes = List.of();
-                mc.setScreen(null);
+                mc.setScreen(IConfigScreenFactory.getForMod(ModList.get().getModContainerById(TrueScaleShips.ID).orElseThrow().getModInfo())
+                        .orElseThrow().createScreen(ModList.get().getModContainerById(TrueScaleShips.ID).orElseThrow(), null));
+                next(Phase.SETTINGS_SCREEN);
+            }
+            case SETTINGS_SCREEN -> {
+                check(mc.screen instanceof SettingsScreen, "settings screen open", ticks == 1);
+                if (ticks < 20 || !(mc.screen instanceof SettingsScreen settings)) return;
+                if (ticks == 20) {
+                    moveMouse(mc, settings.panel().controlAt("outlineWidth", 1));
+                    click(mc);
+                }
+                if (ticks < 60) return;
+                check(TrueScaleConfig.OUTLINE_WIDTH.get() == 8, "slider works in the settings screen (" + TrueScaleConfig.OUTLINE_WIDTH.get() + ")");
+                TrueScaleConfig.OUTLINE_WIDTH.set(1.5);
+                TrueScaleConfig.changed();
+                screenshot(mc, "truescale-settings-screen.png");
+                settings.onClose();
+                check(mc.screen == null, "settings screen closes");
                 sendPlayerFarAway(mc.getSingleplayerServer(), mc.player.getUUID());
                 next(Phase.FAR_AWAY);
             }
@@ -631,12 +710,16 @@ public final class SelfTest {
     private static void click(Minecraft mc) { click(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT); }
 
     private static void click(Minecraft mc, int button) {
+        press(mc, button, true);
+        press(mc, button, false);
+    }
+
+    private static void press(Minecraft mc, int button, boolean down) {
         long window = mc.getWindow().getWindow();
         GLFWMouseButtonCallback callback = GLFW.glfwSetMouseButtonCallback(window, null);
         GLFW.glfwSetMouseButtonCallback(window, callback);
         if (callback == null) throw new IllegalStateException("no mouse button callback");
-        callback.invoke(window, button, GLFW.GLFW_PRESS, 0);
-        callback.invoke(window, button, GLFW.GLFW_RELEASE, 0);
+        callback.invoke(window, button, down ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, 0);
     }
 
     private static void screenshot(Minecraft mc, String name) {
@@ -649,6 +732,8 @@ public final class SelfTest {
     private static void pass(String text) { RESULTS.add("PASS " + text); TrueScaleShips.LOGGER.info("[selftest] PASS {}", text); }
 
     private static void fail(String text) { RESULTS.add("FAIL " + text); TrueScaleShips.LOGGER.error("[selftest] FAIL {}", text); }
+
+    private static void check(boolean ok, String text, boolean now) { if (now) check(ok, text); }
 
     private static void check(boolean ok, String text) { if (ok) pass(text); else fail(text); }
 

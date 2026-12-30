@@ -9,7 +9,7 @@ Shows the vehicles of **Create Aeronautics: Automated Logistics** on **JourneyMa
 - **Works with your map:** JourneyMap, or Xaero's World Map and Xaero's Minimap.
 - **Fullscreen map:** a top-down picture of each ship, turned the way the ship really points and scaled with the map. Hover a ship to see its name, state, speed, direction, height, distance and size.
 - **Minimap:** ships in their real shape, with every gap and notch.
-- **Ship list:** a button on the map opens a list of all your ships. Click one to move the map there and follow it, right-click one to hide it. Sort by name or distance.
+- **Ship list:** a button on the map opens a list of all your ships. Click one to move the map there and follow it, use the eye on its card to hide it. Sort by name or distance.
 - **Arrival:** a moving ship shows its next station, the way left and about how long it takes (estimated from the routes you can see and its speed).
 - **Trail:** a golden line shows where a ship came from. Click a ship on the map to follow it.
 - **Easier to see:** ships are drawn a bit bigger than they really are (adjustable), with a border around them and an arrow in the direction of travel.
@@ -18,7 +18,7 @@ Shows the vehicles of **Create Aeronautics: Automated Logistics** on **JourneyMa
 - **Out of range:** ships far away keep the shape they had when you last saw them. Their position still comes from the server.
 - **Safe:** if something goes wrong, the mod switches itself off for the session and Automated Logistics shows its normal icons again. 
 
-All settings are in game under *Mods → Create: True Scale Ships → Config*.
+All settings are on the map itself behind the wrench button, where you see every change right away, and under *Mods → Create: True Scale Ships → Config* with a preview. The menus look like Create's own.
 
 ## Requirements
 

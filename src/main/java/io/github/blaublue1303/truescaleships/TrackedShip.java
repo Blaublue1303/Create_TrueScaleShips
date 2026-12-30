@@ -119,8 +119,6 @@ public final class TrackedShip {
         return Math.hypot(place.x() - player.getX(), place.z() - player.getZ());
     }
 
-    int averageRgb() { return snapshot == null ? 0x888888 : snapshot.parts().get(0).shape().averageRgb; }
-
     void updateMarker(ShipMapMarker next) {
         long now = System.currentTimeMillis();
         boolean moved = !next.position().equals(marker.position()) || !next.dimension().equals(marker.dimension());

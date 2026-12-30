@@ -4,7 +4,7 @@ Client-side NeoForge mod for Minecraft 1.21.1. It shows the vehicles of **Create
 
 - Fullscreen map: a top-down picture of the ship, scaled with the map, with name and a tooltip (speed, direction, height, distance, size).
 - Minimap: the real shape as coloured outline (JourneyMap) or as picture (Xaero).
-- Ship list: a button on the map opens a list of all ships; a click moves the map there and follows the ship, a right-click hides it. Sorted by name or distance.
+- Ship list: a button on the map opens a list of all ships; a click moves the map there and follows the ship, the eye (or a right-click) hides it. Sorted by name or distance.
 - A click on a ship on the map follows it as well. A golden trail shows where it came from.
 - Arrival: the tooltip of a moving ship shows its next station, the way left and about how long it takes. Automated Logistics does not send this to clients, so it is estimated from the recorded routes you can see and the ship's speed.
 - Routes: the recorded routes of Automated Logistics on the fullscreen map, switched with a button at the top left of the map (next to Create's train map button). Shown are the routes Automated Logistics lets you see in its logistics terminal preview (your own, and your team's depending on its settings). With stations, direction arrows and one colour per ship.
@@ -26,7 +26,9 @@ With FTB Chunks, Automated Logistics keeps showing its own icons.
 
 ## Settings
 
-`config/truescale_ships-client.toml` or in the mod list:
+On the fullscreen map with the wrench button (changes show at once), or in the mod list with a preview. The menus use the textures of the installed Create.
+
+All values, as in `config/truescale_ships-client.toml`:
 
 | Setting | Default | |
 |---|---|---|

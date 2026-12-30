@@ -182,7 +182,11 @@ final class RouteOverlay {
     /** The way a ship has travelled: a golden line that fades out towards its old end. Returns false if there is none to see. */
     static boolean drawTrail(MapView view, TrackedShip ship) {
         TrackedShip.View place = ship.view(true);
-        float[] line = toScreen(ship.trail().line(place.x(), place.z()), view);
+        return drawTrail(view, ship.trail().line(place.x(), place.z()));
+    }
+
+    static boolean drawTrail(MapView view, double[] way) {
+        float[] line = toScreen(way, view);
         if (line.length < 4 || offScreen(line, view.width(), view.height())) return false;
         view.graphics().flush();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -275,6 +279,29 @@ final class RouteOverlay {
         RenderSystem.enableCull();
         lastDrawnRoutes = lines.size();
         return hovered == null && station == null ? null : new Hover(hovered, station);
+    }
+
+    /** One route without tooltip, for the preview in the settings screen. */
+    static void drawExample(MapView view, double[] xz) {
+        float width = (float) TrueScaleConfig.get(TrueScaleConfig.ROUTE_WIDTH);
+        int alpha = Math.round(255 * (float) TrueScaleConfig.get(TrueScaleConfig.ROUTE_OPACITY));
+        int color = routeColors() == TrueScaleConfig.RouteColors.SINGLE ? TrueScaleConfig.rgb(TrueScaleConfig.ROUTE_COLOR, 0x7CC4FF) : 0xFF9BD2;
+        float[] line = toScreen(xz, view);
+        Matrix4f matrix = view.graphics().pose().last().pose();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        polyline(buffer, matrix, line, width + 2, 0x99000000);
+        polyline(buffer, matrix, line, width, alpha << 24 | color);
+        for (int i : new int[] {0, line.length - 2}) {
+            square(buffer, matrix, line[i], line[i + 1], width + 4, 0xFF202020);
+            square(buffer, matrix, line[i], line[i + 1], width + 2, 0xFFF0F0F0);
+        }
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
+        if (TrueScaleConfig.isOn(TrueScaleConfig.ROUTE_ARROWS)) arrows(matrix, List.of(line), width, view.width(), view.height());
+        RenderSystem.enableCull();
     }
 
     private static boolean isHot(Route route, Route hovered, UUID highlightedShip) {

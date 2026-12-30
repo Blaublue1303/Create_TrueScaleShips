@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.2.0] - 2026-12-30
+## [2.1.1] - 2026-12-30
 
 - **New menus in the look of Create:** wooden panels with paper cards, like Create's Stock Keeper.
 - **Ship list:** every ship has a card with a picture of its real shape. Pictures of moving ships sway, the followed ship is blue, and an eye on the card hides or shows a ship (right-click still works).

@@ -26,6 +26,7 @@ public final class TrueScaleShips {
         container.registerExtensionPoint(IConfigScreenFactory.class, SettingsScreen::new);
         NeoForge.EVENT_BUS.addListener(TrueScaleShips::onClientTick);
         NeoForge.EVENT_BUS.addListener(FullscreenRenderer::onMouseButton);
+        NeoForge.EVENT_BUS.addListener(FullscreenRenderer::onMouseDragged);
         NeoForge.EVENT_BUS.addListener(FullscreenRenderer::onMouseScrolled);
         if (MapMods.XAERO_WORLD_MAP) NeoForge.EVENT_BUS.addListener(XaeroWorldMap::onScreenRender);
         if (!MapMods.JOURNEYMAP && !MapMods.XAERO) LOGGER.warn("Neither JourneyMap nor Xaero's maps are installed, there is no map to draw ships on");

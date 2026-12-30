@@ -81,6 +81,7 @@ public final class SelfTest {
     private static volatile Vector3d moveStart;
     private static volatile long moveSince;
     private static double moveY = Double.NaN;
+    private static double[] dragFrom;
     private static volatile double serverYaw = Double.NaN;
     private static volatile String serverError;
     private static String lastScreen = "";
@@ -333,7 +334,11 @@ public final class SelfTest {
                     moveMouse(mc, settings.controlAt("sizeScale", 0.5));
                 }
                 if (ticks == 24) screenshot(mc, "truescale-settings.png");
-                if (ticks == 25) press(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, true);
+                if (ticks == 25) {
+                    MapView map = FullscreenRenderer.current();
+                    dragFrom = new double[] {map.centerX(), map.centerZ()};
+                    press(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, true);
+                }
                 if (ticks == 30) moveMouse(mc, settings.controlAt("sizeScale", 1));
                 if (ticks < 45) return;
                 next(Phase.SETTINGS_DRAG);
@@ -342,6 +347,8 @@ public final class SelfTest {
                 SettingsPanel settings = MapControls.settings();
                 if (ticks == 1) {
                     check(TrueScaleConfig.SIZE_SCALE.get() == 4, "slider follows the mouse (size " + TrueScaleConfig.SIZE_SCALE.get() + ")");
+                    MapView map = FullscreenRenderer.current();
+                    check(Math.hypot(map.centerX() - dragFrom[0], map.centerZ() - dragFrom[1]) < 0.5, "map stays in place while a slider moves");
                     screenshot(mc, "truescale-settings-drag.png");
                     press(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, false);
                     moveMouse(mc, settings.controlAt("sizeScale", 0.6));

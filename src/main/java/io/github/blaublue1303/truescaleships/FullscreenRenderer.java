@@ -273,6 +273,11 @@ final class FullscreenRenderer {
         }
     }
 
+    /** Minecraft reports a drag even if the press was cancelled; without this, a slider would move the map as well. */
+    static void onMouseDragged(ScreenEvent.MouseDragged.Pre event) {
+        if (pressedControls && current() != null && TrueScaleShips.active()) event.setCanceled(true);
+    }
+
     static void onMouseScrolled(ScreenEvent.MouseScrolled.Pre event) {
         if (current() == null || !TrueScaleShips.active()) return;
         if (MapControls.scroll(event.getMouseX(), event.getMouseY(), event.getScrollDeltaY())) event.setCanceled(true);

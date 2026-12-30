@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0] - 2026-12-30
+
+- **New menus in the look of Create:** wooden panels with paper cards, like Create's Stock Keeper.
+- **Ship list:** every ship has a card with a picture of its real shape. Pictures of moving ships sway, the followed ship is blue, and an eye on the card hides or shows a ship (right-click still works).
+- **Settings on the map:** a new button (wrench) opens all settings on the fullscreen map. Drag sliders, pick colours from paint pots, click or scroll, and see the change on the map right away.
+- **New settings screen** in the mod list, with a small preview map on which an airship shows every change. The plain list of settings is still there behind the button below the preview.
+
 ## [2.1.0] - 2026-12-28
 
 - **Arrival:** the tooltip of a moving ship shows its next station, the way left and about how long it takes, for example "To Harbour: 350 blocks, about 1:20". This is estimated from the ship's recorded routes and its speed; nothing is shown if the ship could be going to two different stations.

@@ -128,13 +128,26 @@ final class TrueScaleConfig {
         }
     }
 
+    private static long changedAt;
+
+    /** Settings are written half a second after the last change, not for every pixel a slider moves. */
+    static void changed() { changedAt = System.currentTimeMillis(); }
+
+    static void tick() { if (System.currentTimeMillis() - changedAt > 500) saveNow(); }
+
+    static void saveNow() {
+        if (changedAt == 0) return;
+        changedAt = 0;
+        SPEC.save();
+    }
+
     static boolean isHidden(TrackedShip ship) { return get(HIDDEN_SHIPS).contains(ship.key); }
 
     static void toggleHidden(TrackedShip ship) {
         List<String> ids = new ArrayList<>(get(HIDDEN_SHIPS));
         if (!ids.remove(ship.key)) ids.add(ship.key);
         HIDDEN_SHIPS.set(ids);
-        HIDDEN_SHIPS.save();
+        changed();
     }
 
     /** Config values throw before the config is loaded; then the default is used. */

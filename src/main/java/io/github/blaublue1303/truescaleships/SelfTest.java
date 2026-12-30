@@ -332,7 +332,7 @@ public final class SelfTest {
                     check(settings != null, "button opens the settings on the map");
                     moveMouse(mc, settings.controlAt("sizeScale", 0.5));
                 }
-                if (ticks == 20) screenshot(mc, "truescale-settings.png");
+                if (ticks == 24) screenshot(mc, "truescale-settings.png");
                 if (ticks == 25) press(mc, GLFW.GLFW_MOUSE_BUTTON_LEFT, true);
                 if (ticks == 30) moveMouse(mc, settings.controlAt("sizeScale", 1));
                 if (ticks < 45) return;
@@ -349,12 +349,14 @@ public final class SelfTest {
                 if (ticks == 10) {
                     check(TrueScaleConfig.SIZE_SCALE.get() == 4, "slider stays where it was let go");
                     TrueScaleConfig.SIZE_SCALE.set(1.25);
+                TrueScaleConfig.changed();
                     moveMouse(mc, settings.controlAt("names", 0.5));
                     click(mc);
                 }
                 if (ticks == 20) {
                     check(TrueScaleConfig.NAMES.get() == TrueScaleConfig.NameMode.INSIDE, "click changes where the names are");
                     TrueScaleConfig.NAMES.set(TrueScaleConfig.NameMode.ABOVE);
+                TrueScaleConfig.changed();
                     moveMouse(mc, settings.tabAt(2));
                     click(mc);
                 }
@@ -371,6 +373,7 @@ public final class SelfTest {
                 check(FullscreenRenderer.current() != null && FullscreenRenderer.followed() == null, "the map did not get the clicks on the panel");
                 screenshot(mc, "truescale-settings-routes.png");
                 TrueScaleConfig.ROUTE_COLOR.set(TrueScaleConfig.ROUTE_COLOR.getDefault());
+                TrueScaleConfig.changed();
                 moveMouse(mc, MapControls.settingsButtonAt());
                 click(mc);
                 check(MapControls.settings() == null, "button closes the settings");
@@ -429,6 +432,7 @@ public final class SelfTest {
                 if (ticks < 60) return;
                 check(TrueScaleConfig.OUTLINE_WIDTH.get() == 8, "slider works in the settings screen (" + TrueScaleConfig.OUTLINE_WIDTH.get() + ")");
                 TrueScaleConfig.OUTLINE_WIDTH.set(1.5);
+                TrueScaleConfig.changed();
                 screenshot(mc, "truescale-settings-screen.png");
                 settings.onClose();
                 check(mc.screen == null, "settings screen closes");

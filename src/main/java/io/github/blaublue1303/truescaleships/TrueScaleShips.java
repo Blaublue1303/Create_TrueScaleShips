@@ -65,7 +65,6 @@ public final class TrueScaleShips {
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
-        TrueScaleConfig.tick();
         if (failed) return;
         try {
             if (!cleaned) {

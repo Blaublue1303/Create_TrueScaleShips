@@ -1,5 +1,6 @@
 package io.github.blaublue1303.truescaleships;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.opengl.GL11;
 
 /**
  * The buttons at the top left of a fullscreen map, drawn like Create's train map button and placed next to it: routes
@@ -27,14 +29,15 @@ final class MapControls {
     private static final ResourceLocation ROUTE_ICON =
             ResourceLocation.fromNamespaceAndPath("create_aeronautics_automated_logistics", "textures/gui/blimp.png");
     private static final int LEFT = 3, TOP = 30, BUTTON_W = 33, BUTTON_H = 14, STEP = BUTTON_W + 3;
-    private static final int PANEL_TOP = TOP + BUTTON_H + 3, MAX_ROWS = 10;
+    /** The panels leave the buttons of the map mods free: JourneyMap and Xaero have some along the left edge, JourneyMap also at the bottom. */
+    private static final int PANEL_LEFT = 27, PANEL_TOP = TOP + BUTTON_H + 3, PANEL_END = 27, MAX_ROWS = 10;
     /** On a ship's card: its picture, its name, its distance, and the eye that hides it. */
     private static final int PAD = 7, PICTURE = 14, PICTURE_W = 30, PICTURE_H = 13, NAME = PICTURE + PICTURE_W + 5, EYE_W = 16;
     private static final int MIN_NAME = 60, MAX_NAME = 130;
 
     private static Panel open = Panel.NONE;
     private static long openedAt;
-    private static final SettingsPanel SETTINGS = new SettingsPanel(() -> show(Panel.NONE));
+    private static final SettingsPanel SETTINGS = new SettingsPanel(() -> show(Panel.NONE), true);
     private static int scroll;
     private static int routeX = -1, listX = -1, settingsX = -1;
     /** The list as it was drawn last: width, height, and one ship per visible card. */
@@ -60,6 +63,9 @@ final class MapControls {
         settingsX = x + STEP;
         if (open == Panel.LIST && listX < 0) open = Panel.NONE;
 
+        // Xaero's player arrow is drawn far in front and would shine through
+        graphics.flush();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 300);
         CreateUi.mapButton(graphics, routeX, TOP, BUTTON_W, BUTTON_H, RouteOverlay.enabled(), onButton(routeX, mx, my));
@@ -80,7 +86,7 @@ final class MapControls {
 
         rows = List.of();
         if (open == Panel.LIST) drawList(view, graphics);
-        if (open == Panel.SETTINGS) SETTINGS.draw(graphics, LEFT, PANEL_TOP, view.height() - PANEL_TOP - 6, mx, my, ease(openedAt));
+        if (open == Panel.SETTINGS) SETTINGS.draw(graphics, PANEL_LEFT, PANEL_TOP, view.height() - PANEL_TOP - PANEL_END, mx, my, ease(openedAt));
         graphics.pose().popPose();
         graphics.flush();
 
@@ -93,10 +99,10 @@ final class MapControls {
         if (onButton(settingsX, mx, my)) {
             return new Hover(false, null, text(open == Panel.SETTINGS ? "truescale_ships.settings.hide" : "truescale_ships.settings.show"), mx, my + 16);
         }
-        if (onSettings(mx, my)) return new Hover(false, null, SETTINGS.tooltip(mx, my), LEFT + SettingsPanel.WIDTH, my);
+        if (onSettings(mx, my)) return new Hover(false, null, SETTINGS.tooltip(mx, my), PANEL_LEFT + SettingsPanel.WIDTH, my);
         if (!onList(mx, my)) return null;
         // beside the list, so that it covers no card
-        int beside = LEFT + listWidth;
+        int beside = PANEL_LEFT + listWidth;
         if (onHeader(my)) return new Hover(false, null, shipCount == 0 ? List.of() : text("truescale_ships.list.sort"), beside, my);
         TrackedShip ship = rowAt(my);
         if (ship == null) return new Hover(false, null, List.of(), mx, my);
@@ -147,7 +153,7 @@ final class MapControls {
         Font font = Minecraft.getInstance().font;
         List<TrackedShip> ships = sortedShips();
         shipCount = ships.size();
-        int visible = Math.clamp((view.height() - PANEL_TOP - CreateUi.HEADER - 12) / CreateUi.ROW, 1, MAX_ROWS);
+        int visible = Math.clamp((view.height() - PANEL_TOP - CreateUi.HEADER - 6 - PANEL_END) / CreateUi.ROW, 1, MAX_ROWS);
         scroll = Math.clamp(scroll, 0, Math.max(0, ships.size() - visible));
         List<TrackedShip> shown = ships.subList(scroll, Math.min(ships.size(), scroll + visible));
 
@@ -162,22 +168,22 @@ final class MapControls {
         int full = Math.max(1, shown.size()) * CreateUi.ROW + 4, body = Math.round(ease(openedAt) * full);
         listHeight = CreateUi.HEADER + body + CreateUi.BOTTOM;
 
-        CreateUi.header(graphics, LEFT, PANEL_TOP, listWidth);
+        CreateUi.header(graphics, PANEL_LEFT, PANEL_TOP, listWidth);
         boolean onHeader = shipCount > 0 && onList(view.mouseX(), view.mouseY()) && onHeader(view.mouseY());
-        if (onHeader) graphics.fill(LEFT + 2, PANEL_TOP + 2, LEFT + listWidth - 2, PANEL_TOP + CreateUi.HEADER - 4, 0x30FFFFFF);
+        if (onHeader) graphics.fill(PANEL_LEFT + 2, PANEL_TOP + 2, PANEL_LEFT + listWidth - 2, PANEL_TOP + CreateUi.HEADER - 4, 0x30FFFFFF);
         String title = Component.translatable("truescale_ships.config.ships").getString() + " (" + shipCount + ")";
-        graphics.drawString(font, title, LEFT + 8, PANEL_TOP + 4, CreateUi.TEXT_HEADER, false);
+        graphics.drawString(font, title, PANEL_LEFT + 8, PANEL_TOP + 4, CreateUi.TEXT_HEADER, false);
         if (shipCount > 0) {
             String sort = Component.translatable(sortedByDistance() ? "truescale_ships.list.distance" : "truescale_ships.list.name").getString();
             sort = CreateUi.fit(font, sort, listWidth - 30 - font.width(title));
-            int right = LEFT + listWidth - 8;
+            int right = PANEL_LEFT + listWidth - 8;
             for (int i = 0; i < 3; i++) graphics.fill(right - 5 + i, PANEL_TOP + 7 + i, right - i, PANEL_TOP + 8 + i, CreateUi.TEXT_HEADER);
             graphics.drawString(font, sort, right - 9 - font.width(sort), PANEL_TOP + 4, CreateUi.TEXT_HEADER, false);
         }
-        CreateUi.wood(graphics, LEFT, PANEL_TOP + CreateUi.HEADER, listWidth, body);
-        CreateUi.bottom(graphics, LEFT, PANEL_TOP + CreateUi.HEADER + body, listWidth);
+        CreateUi.wood(graphics, PANEL_LEFT, PANEL_TOP + CreateUi.HEADER, listWidth, body);
+        CreateUi.bottom(graphics, PANEL_LEFT, PANEL_TOP + CreateUi.HEADER + body, listWidth);
         if (shown.isEmpty()) {
-            if (body == full) CreateUi.centred(graphics, font, Component.translatable("truescale_ships.list.empty"), LEFT + listWidth / 2, rowTop(0) + 5, listWidth - 12, 0xFFF8F8EC);
+            if (body == full) CreateUi.centred(graphics, font, Component.translatable("truescale_ships.list.empty"), PANEL_LEFT + listWidth / 2, rowTop(0) + 5, listWidth - 12, 0xFFF8F8EC);
             return;
         }
         rows = List.copyOf(shown.subList(0, Math.min(shown.size(), body / CreateUi.ROW)));
@@ -187,14 +193,14 @@ final class MapControls {
             liftedAt = System.currentTimeMillis();
         }
         for (int i = 0; i < rows.size(); i++) drawCard(view, graphics, font, rows.get(i), rowTop(i), cardWidth, rows.get(i) == hovered);
-        CreateUi.scrollBar(graphics, LEFT + listWidth - 5, rowTop(0), rows.size() * CreateUi.ROW - 2, scroll, visible, shipCount);
+        CreateUi.scrollBar(graphics, PANEL_LEFT + listWidth - 5, rowTop(0), rows.size() * CreateUi.ROW - 2, scroll, visible, shipCount);
     }
 
     private static void drawCard(MapView view, GuiGraphics graphics, Font font, TrackedShip ship, int y, int width, boolean hovered) {
         boolean hidden = TrueScaleConfig.isHidden(ship);
         boolean here = ship.located() && ship.marker().dimension().equals(view.dimension());
         // the card under the mouse slides out a little
-        int x = LEFT + PAD + (hovered ? Math.round(2 * ease(liftedAt)) : 0);
+        int x = PANEL_LEFT + PAD + (hovered ? Math.round(2 * ease(liftedAt)) : 0);
         CreateUi.card(graphics, x, y, width, ship.id.equals(FullscreenRenderer.followed()), hovered, hidden);
         graphics.flush();
         // ships that are on their way sway in their picture, as does the one under the mouse
@@ -226,12 +232,12 @@ final class MapControls {
     private static boolean onSettings(double x, double y) { return open == Panel.SETTINGS && SETTINGS.contains(x, y); }
 
     private static boolean onList(double x, double y) {
-        return open == Panel.LIST && x >= LEFT && x < LEFT + listWidth && y >= PANEL_TOP && y < PANEL_TOP + listHeight;
+        return open == Panel.LIST && x >= PANEL_LEFT && x < PANEL_LEFT + listWidth && y >= PANEL_TOP && y < PANEL_TOP + listHeight;
     }
 
     private static boolean onHeader(double y) { return y < PANEL_TOP + CreateUi.HEADER - 2; }
 
-    private static boolean onEye(double x) { return x >= LEFT + listWidth - PAD - 3 - EYE_W; }
+    private static boolean onEye(double x) { return x >= PANEL_LEFT + listWidth - PAD - 3 - EYE_W; }
 
     private static int rowTop(int row) { return PANEL_TOP + CreateUi.HEADER + 2 + row * CreateUi.ROW; }
 
@@ -313,14 +319,14 @@ final class MapControls {
 
     static SettingsPanel settings() { return open == Panel.SETTINGS ? SETTINGS : null; }
 
-    static int[] headerAt() { return new int[] {LEFT + listWidth / 2, PANEL_TOP + 7}; }
+    static int[] headerAt() { return new int[] {PANEL_LEFT + listWidth / 2, PANEL_TOP + 7}; }
 
     static int[] rowAt(TrackedShip ship) {
         int row = rows.indexOf(ship);
-        return row < 0 ? null : new int[] {LEFT + listWidth / 2, rowTop(row) + 9};
+        return row < 0 ? null : new int[] {PANEL_LEFT + listWidth / 2, rowTop(row) + 9};
     }
 
-    static int[] eyeAt(TrackedShip ship) { return new int[] {LEFT + listWidth - PAD - 3 - EYE_W / 2, rowAt(ship)[1]}; }
+    static int[] eyeAt(TrackedShip ship) { return new int[] {PANEL_LEFT + listWidth - PAD - 3 - EYE_W / 2, rowAt(ship)[1]}; }
 
     /** Create shows its train map button only while there are tracks; then ours go next to it. */
     private static boolean createButtonShown() {

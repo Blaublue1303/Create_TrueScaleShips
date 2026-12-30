@@ -48,12 +48,20 @@ final class SettingsPanel {
     private static final int MOST_ROWS = TABS_LIST.stream().mapToInt(tab -> tab.settings().size()).max().orElse(1);
 
     private final Runnable done;
+    /** On a map: without the grey strip at the bottom, its reset button is in the title. */
+    private final boolean compact;
     private int x, y, visible = 1, shownRows, height;
     private int tab, scroll;
     private Setting dragged;
     private long resetArmed;
+    private Setting pointed;
+    private long pointedAt;
 
-    SettingsPanel(Runnable done) { this.done = done; }
+    /** @param done what the check mark does */
+    SettingsPanel(Runnable done, boolean compact) {
+        this.done = done;
+        this.compact = compact;
+    }
 
     static int height(int rows) { return CreateUi.HEADER + TABS + rows * CreateUi.ROW + 3 + CreateUi.FOOTER; }
 
@@ -63,17 +71,17 @@ final class SettingsPanel {
     void draw(GuiGraphics graphics, int left, int top, int maxHeight, double mouseX, double mouseY, float open) {
         x = left;
         y = top;
-        visible = Math.clamp((maxHeight - height(0)) / CreateUi.ROW, 1, MOST_ROWS);
+        visible = Math.clamp((maxHeight - height(0) + CreateUi.FOOTER - end()) / CreateUi.ROW, 1, MOST_ROWS);
         List<Setting> settings = settings();
         scroll = Math.clamp(scroll, 0, Math.max(0, settings.size() - visible));
         if (dragged != null) dragged.drag(mouseX - controlLeft(dragged));
 
         Font font = Minecraft.getInstance().font;
         int body = Math.round(open * (TABS + visible * CreateUi.ROW + 3));
-        height = CreateUi.HEADER + body + CreateUi.FOOTER;
+        height = CreateUi.HEADER + body + end();
         shownRows = Math.min(Math.min(visible, settings.size()), Math.max(0, (body - TABS) / CreateUi.ROW));
         CreateUi.header(graphics, x, y, WIDTH);
-        CreateUi.centred(graphics, font, Component.translatable("truescale_ships.settings.title"), x + WIDTH / 2, y + 4, WIDTH - 12, CreateUi.TEXT_HEADER);
+        CreateUi.centred(graphics, font, Component.translatable("truescale_ships.settings.title"), x + WIDTH / 2, y + 4, WIDTH - 50, CreateUi.TEXT_HEADER);
         CreateUi.wood(graphics, x, y + CreateUi.HEADER, WIDTH, body);
         if (body >= TABS) {
             for (int i = 0; i < TABS_LIST.size(); i++) {
@@ -94,12 +102,17 @@ final class SettingsPanel {
         }
         CreateUi.scrollBar(graphics, x + WIDTH - 5, rowTop(0), shownRows * CreateUi.ROW - 2, scroll, visible, settings.size());
 
+        if (onReset(mouseX, mouseY)) graphics.fill(resetLeft(), resetTop(), resetLeft() + 18, resetTop() + resetHeight(), 0x30000000);
+        int resetColor = resetArmed() ? 0xB4302A : compact ? 0x3D3C48 : 0x656565;
+        if (compact) {
+            CreateUi.icon(graphics, resetLeft() + 1, y - 1, 4, 10, resetColor);
+            CreateUi.bottom(graphics, x, footerTop(), WIDTH);
+            return;
+        }
         int footer = footerTop();
         CreateUi.footer(graphics, x, footer, WIDTH);
         CreateUi.centred(graphics, font, Component.translatable("truescale_ships.settings.hint"), x + 26 + (WIDTH - 60) / 2, footer + 12, WIDTH - 64, CreateUi.TEXT);
-        boolean armed = resetArmed();
-        if (onReset(mouseX, mouseY)) graphics.fill(x + 6, footer + 7, x + 24, footer + 25, 0x30000000);
-        CreateUi.icon(graphics, x + 7, footer + 8, 4, 10, armed ? 0xB4302A : 0x656565);
+        CreateUi.icon(graphics, x + 7, footer + 8, 4, 10, resetColor);
         if (onDone(mouseX, mouseY)) graphics.fill(x + WIDTH - 25, footer + 7, x + WIDTH - 7, footer + 25, 0x40FFFFFF);
     }
 
@@ -115,7 +128,15 @@ final class SettingsPanel {
 
     private int rowTop(int row) { return y + CreateUi.HEADER + TABS + row * CreateUi.ROW; }
 
-    private int footerTop() { return y + height - CreateUi.FOOTER; }
+    private int end() { return compact ? CreateUi.BOTTOM : CreateUi.FOOTER; }
+
+    private int footerTop() { return y + height - end(); }
+
+    private int resetLeft() { return compact ? x + WIDTH - 22 : x + 6; }
+
+    private int resetTop() { return compact ? y + 1 : footerTop() + 7; }
+
+    private int resetHeight() { return compact ? 14 : 18; }
 
     private int controlLeft(Setting setting) { return x + WIDTH - PAD - 6 - setting.width(); }
 
@@ -133,9 +154,9 @@ final class SettingsPanel {
         return row < shownRows && my < rowTop(row) + CreateUi.CARD ? settings().get(scroll + row) : null;
     }
 
-    private boolean onReset(double mx, double my) { return mx >= x + 6 && mx < x + 24 && my >= footerTop() + 7 && my < footerTop() + 25; }
+    private boolean onReset(double mx, double my) { return mx >= resetLeft() && mx < resetLeft() + 18 && my >= resetTop() && my < resetTop() + resetHeight(); }
 
-    private boolean onDone(double mx, double my) { return mx >= x + WIDTH - 25 && mx < x + WIDTH - 7 && my >= footerTop() + 7 && my < footerTop() + 25; }
+    private boolean onDone(double mx, double my) { return !compact && mx >= x + WIDTH - 25 && mx < x + WIDTH - 7 && my >= footerTop() + 7 && my < footerTop() + 25; }
 
     private boolean resetArmed() { return System.currentTimeMillis() - resetArmed < 3000; }
 
@@ -185,9 +206,13 @@ final class SettingsPanel {
 
     /** Null while a slider is held: the tooltip would cover the map. */
     List<Component> tooltip(double mx, double my) {
+        Setting setting = settingAt(mx, my);
+        if (setting != pointed || dragged != null) pointedAt = System.currentTimeMillis();
+        pointed = setting;
         if (dragged != null) return List.of();
         List<Component> lines = new ArrayList<>();
-        Setting setting = settingAt(mx, my);
+        // explanations only for a mouse that rests, they would hide the effect of a change
+        if (setting != null && System.currentTimeMillis() - pointedAt < 500) return lines;
         if (setting != null) {
             lines.add(setting.label().copy().withStyle(ChatFormatting.GOLD));
             for (var line : Minecraft.getInstance().font.getSplitter().splitLines(setting.tooltip(), 170, Style.EMPTY)) {

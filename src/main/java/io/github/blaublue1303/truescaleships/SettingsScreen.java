@@ -19,7 +19,7 @@ final class SettingsScreen extends Screen {
 
     private final Screen parent;
     private final ModContainer container;
-    private final SettingsPanel panel = new SettingsPanel(this::onClose);
+    private final SettingsPanel panel = new SettingsPanel(this::onClose, false);
     private final long opened = System.currentTimeMillis();
     private int panelLeft, top, previewLeft, previewTop;
     private boolean preview;
@@ -52,7 +52,8 @@ final class SettingsScreen extends Screen {
             drawPreview(graphics, mouseX, mouseY);
             if (onText(mouseX, mouseY)) tooltip = List.of(Component.translatable("truescale_ships.settings.text"));
         }
-        if (!tooltip.isEmpty()) graphics.renderTooltip(font, tooltip, Optional.empty(), mouseX, mouseY);
+        // below the mouse and to the left, so that the preview stays visible
+        if (!tooltip.isEmpty()) graphics.renderTooltip(font, tooltip, Optional.empty(), preview && !onText(mouseX, mouseY) ? panelLeft : mouseX, mouseY + 26);
     }
 
     private int frameHeight() { return CreateUi.HEADER + PREVIEW_H + 12 + CreateUi.FOOTER; }
@@ -70,7 +71,8 @@ final class SettingsScreen extends Screen {
         CreateUi.footer(graphics, previewLeft, footerTop(), PREVIEW_W);
         // this button opens the plain list, so its check mark is covered with Create's icon for "open"
         graphics.fill(previewLeft + PREVIEW_W - 24, footerTop() + 8, previewLeft + PREVIEW_W - 8, footerTop() + 24, onText(mouseX, mouseY) ? 0xFF8C8C8C : 0xFF707070);
-        CreateUi.icon(graphics, previewLeft + PREVIEW_W - 24, footerTop() + 8, 3, 9, 0xFFFFFF);
+        CreateUi.icon(graphics, previewLeft + PREVIEW_W - 24, footerTop() + 8, 12, 3, 0xFFFFFF);
+        CreateUi.centred(graphics, font, Component.translatable("truescale_ships.size", EXAMPLE.width, EXAMPLE.height), previewLeft + (PREVIEW_W - 32) / 2, footerTop() + 12, PREVIEW_W - 44, CreateUi.TEXT);
 
         int left = previewLeft + 8, right = previewLeft + PREVIEW_W - 8, mapTop = previewTop + CreateUi.HEADER + 5, bottom = mapTop + PREVIEW_H;
         graphics.fill(left - 1, mapTop - 1, right + 1, bottom + 1, 0xFF2A211B);
@@ -209,7 +211,6 @@ final class SettingsScreen extends Screen {
     @Override
     public void removed() {
         panel.release();
-        TrueScaleConfig.saveNow();
     }
 
     @Override

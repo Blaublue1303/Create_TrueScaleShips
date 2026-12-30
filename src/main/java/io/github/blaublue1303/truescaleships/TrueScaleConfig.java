@@ -128,18 +128,11 @@ final class TrueScaleConfig {
         }
     }
 
-    private static long changedAt;
-
-    /** Settings are written half a second after the last change, not for every pixel a slider moves. */
-    static void changed() { changedAt = System.currentTimeMillis(); }
-
-    static void tick() { if (System.currentTimeMillis() - changedAt > 500) saveNow(); }
-
-    static void saveNow() {
-        if (changedAt == 0) return;
-        changedAt = 0;
-        SPEC.save();
-    }
+    /**
+     * Call after every set(). NeoForge watches the file and reads it again a moment after it was written, so the file must
+     * never be older than the values in memory, or the player's last change would be undone.
+     */
+    static void changed() { SPEC.save(); }
 
     static boolean isHidden(TrackedShip ship) { return get(HIDDEN_SHIPS).contains(ship.key); }
 

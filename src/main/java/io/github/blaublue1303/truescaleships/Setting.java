@@ -1,5 +1,6 @@
 package io.github.blaublue1303.truescaleships;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import net.minecraft.client.gui.Font;
@@ -19,7 +20,16 @@ abstract class Setting {
 
     Component label() { return Component.translatable("truescale_ships.config." + key); }
 
-    String tooltip() { return Component.translatable("truescale_ships.config." + key + ".tooltip").getString(); }
+    /** The config file has English names for its options, the player sees translated ones. */
+    String tooltip() {
+        String text = Component.translatable("truescale_ships.config." + key + ".tooltip").getString();
+        for (Enum<?>[] options : List.<Enum<?>[]>of(TrueScaleConfig.NameMode.values(), TrueScaleConfig.RouteColors.values(), TrueScaleConfig.TrailMode.values())) {
+            for (Enum<?> option : options) text = text.replaceAll("\\b" + option.name() + "\\b", Matcher.quoteReplacement(name(option).getString()));
+        }
+        return text;
+    }
+
+    private static Component name(Enum<?> option) { return Component.translatable("truescale_ships.value." + option.name().toLowerCase(Locale.ROOT)); }
 
     void reset() { reset(config); }
 
@@ -151,18 +161,8 @@ abstract class Setting {
     static <E extends Enum<E>> Setting choice(String key, ModConfigSpec.EnumValue<E> value, Class<E> type) {
         E[] all = type.getEnumConstants();
         return new Setting(key, value) {
-            private Component name(E option) { return Component.translatable("truescale_ships.value." + option.name().toLowerCase(Locale.ROOT)); }
-
             @Override
             int width() { return 78; }
-
-            /** The config file has English names; the player sees translated ones. */
-            @Override
-            String tooltip() {
-                String text = super.tooltip();
-                for (E option : all) text = text.replaceAll("\\b" + option.name() + "\\b", Matcher.quoteReplacement(name(option).getString()));
-                return text;
-            }
 
             @Override
             void draw(GuiGraphics graphics, Font font, int x, int y, boolean hovered) {

@@ -18,6 +18,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.sprocketgames.create_aeronautics_automated_logistics.map.ShipMapMarker;
@@ -167,7 +168,11 @@ final class FullscreenRenderer {
         if (control != null && control.ship() != null) hovered = control.ship();
         highlighted = hovered == null ? null : hovered.id;
         if (control != null) {
-            if (!control.tooltip().isEmpty()) graphics.renderTooltip(font, control.tooltip(), Optional.empty(), control.tooltipX(), control.tooltipY());
+            // wrapped to the room beside the panel, a wider tooltip would jump to the left and cover the panel
+            int room = Math.max(80, view.width() - control.tooltipX() - 24);
+            List<FormattedCharSequence> lines = new ArrayList<>();
+            for (Component line : control.tooltip()) lines.addAll(font.split(line, room));
+            if (!lines.isEmpty()) graphics.renderTooltip(font, lines, control.tooltipX(), control.tooltipY());
         } else if (hovered != null) {
             drawTooltip(graphics, font, hovered, mx, my);
         } else if (hoveredRoute != null && !onControls) {
